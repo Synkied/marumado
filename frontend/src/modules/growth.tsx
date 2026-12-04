@@ -6,6 +6,7 @@ import { ago } from '../lib/format'
 import { commits, findSkill, pace, PACE_LABEL, PUSH_GRACE_DAYS, daysSince, skillMap, tracked, USE_LABEL, type SkillRow, type Use } from '../lib/growth'
 import { useHub } from '../lib/hub'
 import { go } from '../lib/route'
+import { toast } from '../lib/toast'
 import type { Project, Skill, SkillIntent, Task } from '../lib/types'
 import { activity, atWork, workLine } from '../lib/work'
 import { SheetHead, ViewTabs } from './sheetHead'
@@ -166,6 +167,17 @@ export function FocusActions({ p, onArchived }: { p: Project; onArchived?: () =>
       setBusy(false)
     }
   }
+  // At once, with Undo: archiving takes nothing away (Projects → Archived restores it).
+  const archive = async () => {
+    await save({ hidden: true })
+    toast({
+      text: `Archived ${p.name}`,
+      undo: async () => {
+        await api(`projects/${p.id}`, { method: 'PATCH', json: { hidden: false } })
+        refreshProjects()
+      },
+    })
+  }
   return (
     <>
       {p.focus !== 'push' && (
@@ -183,9 +195,9 @@ export function FocusActions({ p, onArchived }: { p: Project; onArchived?: () =>
           {p.focus === 'push' ? 'Unpush' : 'Unpark'}
         </button>
       )}
-      <ConfirmButton className="chip" confirmLabel="Confirm archive (Projects → Archived restores it)" onConfirm={() => save({ hidden: true })} disabled={busy}>
+      <button className="chip" type="button" disabled={busy} title="Out of every list; Projects → Archived restores it" onClick={() => void archive()}>
         Archive
-      </ConfirmButton>
+      </button>
     </>
   )
 }

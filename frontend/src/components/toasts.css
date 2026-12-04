@@ -1,0 +1,89 @@
+/* Notes at the foot of the page: a graphite key's slip of paper, with Undo in it. Above everything but the search
+   palette, which is a modal dialog in the top layer. */
+
+.toasts {
+  position: fixed;
+  left: 50%;
+  bottom: max(var(--gutter), env(safe-area-inset-bottom));
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--sp-4);
+  width: min(520px, calc(100vw - 2 * var(--gutter)));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  max-width: 100%;
+  min-height: var(--touch);
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-9);
+  border-radius: var(--radius-control);
+  background: var(--solid);
+  color: var(--on-solid);
+  box-shadow: var(--shadow-float);
+  font-size: var(--text-md);
+  pointer-events: auto;
+  animation: toast-in var(--dur-base) var(--ease) 1;
+}
+
+.toast--error {
+  background: var(--ground-raised);
+  color: var(--signal-text);
+  box-shadow: var(--shadow-float), inset 0 0 0 1px var(--signal);
+}
+
+.toast__text {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toast__undo,
+.toast__close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--control-sm);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  transition: background-color var(--dur-quick) ease-out;
+}
+
+.toast__undo {
+  padding: 0 var(--sp-7);
+  font-weight: var(--weight-heavy);
+  letter-spacing: var(--track-snug);
+}
+
+.toast__close {
+  width: var(--control-sm);
+  padding: 0;
+  opacity: 0.7;
+}
+
+.toast__undo:hover,
+.toast__close:hover {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  opacity: 1;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}

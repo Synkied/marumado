@@ -7,6 +7,20 @@
     <meta name="theme-color" content="#e4e2dc" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#191917" media="(prefers-color-scheme: dark)" />
     <title>Marumado</title>
+    <script>
+      // The theme before the first paint, so a dark one never flashes light (lib/theme.ts keeps it after).
+      ;(() => {
+        const dark = ['graphite', 'midnight', 'black']
+        let t = 'auto'
+        try {
+          t = localStorage.getItem('marumado.theme') || 'auto'
+        } catch {}
+        const night = matchMedia('(prefers-color-scheme: dark)').matches
+        if (t === 'auto' || ![...dark, 'paper', 'sand', 'sage'].includes(t)) t = night ? 'graphite' : 'paper'
+        document.documentElement.dataset.theme = t
+        document.documentElement.dataset.scheme = dark.includes(t) ? 'dark' : 'light'
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

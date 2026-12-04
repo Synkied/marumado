@@ -9,6 +9,7 @@ import { ago, hostOf } from '../lib/format'
 import { commits, pace, PACE_LABEL } from '../lib/growth'
 import { useHub, type ModuleId } from '../lib/hub'
 import { useMachines } from '../lib/machines'
+import { toast } from '../lib/toast'
 import { go, moduleHref } from '../lib/route'
 import type { Agent, Project, ScanRoot, Task, TaskState } from '../lib/types'
 import { activity, openTasks, projectAgents, runsAnywhere, whereRunning, workLine, type Activity } from '../lib/work'
@@ -272,8 +273,20 @@ function ProjectDetail({ p, next }: { p: Project; next?: boolean }) {
     refreshProjects()
     go(home)
   }
-  // A scanned project is archived (restorable, and a rescan won't bring it back); one added by hand is deleted.
+  // A scanned project is archived (restorable, and a rescan won't bring it back): at once, with Undo. One added by
+  // hand is deleted, so that one asks first.
   const archives = p.source === 'scan'
+  const archive = async () => {
+    await remove()
+    toast({
+      text: `Archived ${p.name}`,
+      undo: async () => {
+        await api(`projects/${p.id}`, { method: 'PATCH', json: { hidden: false } })
+        refreshProjects()
+        go(`#/m/projects/${p.id}`)
+      },
+    })
+  }
 
   return (
     <div className="sheet">
@@ -295,9 +308,15 @@ function ProjectDetail({ p, next }: { p: Project; next?: boolean }) {
           <a className="btn btn--quiet" href={`#/m/projects/${p.id}/edit`}>
             <Icon name="edit" size={16} /> Edit
           </a>
-          <ConfirmButton onConfirm={remove} confirmLabel={archives ? 'Confirm archive' : 'Confirm delete'} title={archives ? 'Archive: out of every list until you restore it from Projects → Archived' : undefined}>
-            {archives ? 'Archive' : 'Delete'}
-          </ConfirmButton>
+          {archives ? (
+            <button className="btn btn--quiet" type="button" onClick={() => void archive()} title="Archive: out of every list until you restore it from Projects → Archived">
+              Archive
+            </button>
+          ) : (
+            <ConfirmButton onConfirm={remove} confirmLabel="Confirm delete">
+              Delete
+            </ConfirmButton>
+          )}
         </div>
       </header>
 

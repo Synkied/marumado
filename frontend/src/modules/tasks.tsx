@@ -8,6 +8,7 @@ import { ago } from '../lib/format'
 import { useHub } from '../lib/hub'
 import { go } from '../lib/route'
 import { Secret } from '../lib/streaming'
+import { toast } from '../lib/toast'
 import type { Plan, Project, Task, TaskDetail, TaskEvent, TaskState } from '../lib/types'
 import { folderIn, machineOfSource, startPlaces } from '../lib/work'
 import { usePoll } from '../lib/usePoll'
@@ -474,8 +475,16 @@ export function TasksSheet({ sub }: { sub?: string }) {
   const archiveDone = async () => {
     setError('')
     try {
-      await api('tasks/archive-done', { method: 'POST' })
+      const ids = (await api<{ ids?: number[] }>('tasks/archive-done', { method: 'POST' })).ids ?? []
       refreshTasks()
+      if (ids.length)
+        toast({
+          text: `Archived ${ids.length} done task${ids.length === 1 ? '' : 's'}`,
+          undo: async () => {
+            await Promise.all(ids.map((id) => api(`tasks/${id}/restore`, { method: 'POST' })))
+            refreshTasks()
+          },
+        })
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't archive them.")
     }
@@ -539,9 +548,9 @@ export function TasksSheet({ sub }: { sub?: string }) {
                         Show all {done.length}
                       </button>
                     )}
-                    <ConfirmButton onConfirm={archiveDone} confirmLabel={`Archive ${done.length}`} title="Off the board, kept with their history under Archived">
+                    <button className="btn btn--quiet" type="button" onClick={() => void archiveDone()} title="Off the board, kept with their history under Archived">
                       <Icon name="archive" size={16} /> Archive all
-                    </ConfirmButton>
+                    </button>
                   </div>
                 )
               }
@@ -715,6 +724,13 @@ function TaskDetailView({ task, refresh, back, assign }: { task: TaskDetail; ref
     run(async () => {
       await api(`tasks/${task.id}/archive`, { method: 'POST' })
       go('#/m/tasks')
+      toast({
+        text: `Archived “${task.title}”`,
+        undo: async () => {
+          await api(`tasks/${task.id}/restore`, { method: 'POST' })
+          refreshTasks()
+        },
+      })
     }, "Couldn't archive it.")
   const remove = async () => {
     try {

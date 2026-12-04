@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
+import { Appearance } from './components/Appearance'
 import { CountBadge } from './components/CountBadge'
 import { Dial } from './components/Dial'
 import { HistoryArrows } from './components/HistoryArrows'
 import { Icon } from './components/Icon'
 import { Palette } from './components/Palette'
+import { Toasts } from './components/Toasts'
 import { TokenGate } from './components/TokenGate'
 import { logOut } from './lib/api'
 import { bytes } from './lib/format'
@@ -13,6 +15,9 @@ import { useMachines } from './lib/machines'
 import { useAgentCallbacks } from './lib/notify'
 import { useStreaming } from './lib/streaming'
 import { useIsNarrow } from './lib/useIsNarrow'
+import { usePoll } from './lib/usePoll'
+import { WEATHER_POLL_MS, type Weather } from './lib/weather'
+import { lastUndoable, undo } from './lib/toast'
 import { go, useRoute } from './lib/route'
 import { meta, useSummaries } from './modules/registry'
 import { SheetFor } from './modules/sheets'
@@ -193,6 +198,8 @@ export default function App() {
   useAgentCallbacks()
   const route = useRoute()
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [appearanceOpen, setAppearanceOpen] = useState(false)
+  const weather = usePoll<Weather>('weather', WEATHER_POLL_MS)
   const narrow = useIsNarrow()
 
   useEffect(() => {
@@ -208,6 +215,15 @@ export default function App() {
           e.preventDefault()
           if (form) form.requestSubmit(button)
           else button.click()
+        }
+        return
+      }
+      // ⌘Z / Ctrl+Z outside a text box takes back the last thing a note offers to undo.
+      if (e.key.toLowerCase() === 'z' && (e.metaKey || e.ctrlKey) && !e.shiftKey && !typing) {
+        const id = lastUndoable()
+        if (id !== undefined) {
+          e.preventDefault()
+          void undo(id)
         }
         return
       }
@@ -232,6 +248,13 @@ export default function App() {
             <Wordmark />
             {activeModule && isMachineModule(activeModule) && <MachinePicker />}
             <StreamingToggle />
+            <Appearance
+              open={appearanceOpen}
+              onOpen={() => setAppearanceOpen(true)}
+              onClose={() => setAppearanceOpen(false)}
+              weather={weather.data}
+              onWeatherChange={() => void weather.refresh()}
+            />
             <LockButton />
           </div>
           <WorkDials active={activeModule} />
@@ -261,6 +284,7 @@ export default function App() {
         )}
 
         {paletteOpen && <Palette onClose={() => setPaletteOpen(false)} />}
+        <Toasts />
       </div>
     </TokenGate>
   )

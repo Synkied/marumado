@@ -26,6 +26,8 @@ urlpatterns = [
     path('usage/recap', views.usage_recap_view),
     path('usage/recap/material', views.usage_recap_material),
     path('security/accept', views.security_accept),
+    path('weather', views.weather_view),
+    path('weather/search', views.weather_search),
     path('docker', views.docker),
     path('docker/<str:cid>/logs', views.docker_logs),
     path('docker/<str:cid>/<str:verb>', views.docker_action),

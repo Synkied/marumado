@@ -6,9 +6,11 @@ import { inDesktop } from './lib/desktop'
 import { HubProvider } from './lib/hub'
 import { MachinesProvider } from './lib/machines'
 import { StreamingProvider } from './lib/streaming'
+import { watchTheme } from './lib/theme'
 import { AgentCard } from './modules/agentCard'
 import './index.css'
 
+watchTheme()
 restWhenAway()
 restLoops()
 // WebKitGTK repaints blurred shadows on every change beneath them: flat ones there (tokens.css).

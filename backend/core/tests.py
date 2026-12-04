@@ -245,7 +245,7 @@ class TaskFlowTests(TestCase):
         self.assertEqual(ids('?archived=1'), [tid])
         self.assertEqual(self.api.get(f'/api/tasks/{tid}').status_code, 200)  # its page still opens
         self.api.post(f'/api/tasks/{other}/done')
-        self.assertEqual(self.api.post('/api/tasks/archive-done').json(), {'archived': 1})
+        self.assertEqual(self.api.post('/api/tasks/archive-done').json(), {'archived': 1, 'ids': [other]})
         self.assertEqual(sorted(ids('?archived=1')), sorted([tid, other]))
         self.assertIsNone(self.api.post(f'/api/tasks/{tid}/restore').json()['archived_at'])
         self.api.post(f'/api/tasks/{other}/reopen')  # reopening brings it back too

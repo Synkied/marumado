@@ -11,9 +11,10 @@ from rest_framework.response import Response
 import json
 import re
 
+import httpx
 import psutil
 
-from . import auth, checks, daily, discovery, drops, files, herdr, land, machines, monitor, opener, overview, places, plans, pulse, recap, security, tasks, transcripts
+from . import auth, checks, daily, discovery, drops, files, herdr, land, machines, monitor, opener, overview, places, plans, pulse, recap, security, tasks, transcripts, weather
 from .models import AgentSource, Machine, Pin, Plan, Project, ScanRoot, Skill, Task, UptimeCheck
 from .serializers import AgentSourceSerializer, MachineSerializer, PlanSerializer, ProjectSerializer, SkillSerializer, TaskEventSerializer, TaskSerializer, UptimeCheckSerializer
 
@@ -248,7 +249,7 @@ class TaskViewSet(viewsets.ModelViewSet):
         done = list(Task.objects.filter(state=Task.DONE, archived_at__isnull=True))
         for task in done:
             tasks.archive(task)
-        return Response({'archived': len(done)})
+        return Response({'archived': len(done), 'ids': [t.id for t in done]})
 
     @action(detail=False, methods=['post'], url_path='done-reviewed')
     def done_reviewed(self, request):
@@ -763,6 +764,29 @@ def security_accept(request):
     else:
         security.accept(fid, str(request.data.get('note') or ''))
     return Response(security.audit())
+
+
+@api_view(['GET', 'PUT', 'DELETE'])
+def weather_view(request):
+    """The weather in the top bar (core/weather.py). GET: the place chosen and its weather. PUT {name, region, country,
+    latitude, longitude, unit} (a place from search), or only {unit}: keep it. DELETE: no weather."""
+    if request.method == 'PUT':
+        try:
+            weather.choose(request.data)
+        except (TypeError, ValueError) as exc:
+            return Response({'detail': str(exc)}, status=400)
+    elif request.method == 'DELETE':
+        weather.forget()
+    return Response(weather.now())
+
+
+@api_view(['GET'])
+def weather_search(request):
+    """Places named like `?q=`, to pick the weather's."""
+    try:
+        return Response({'places': weather.search(request.query_params.get('q', ''))})
+    except httpx.HTTPError as exc:
+        return Response({'detail': f"Couldn't reach Open-Meteo: {exc}"}, status=502)
 
 
 @api_view(['GET'])

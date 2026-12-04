@@ -4,6 +4,7 @@ import { api } from '../lib/api'
 import { useHub } from '../lib/hub'
 import { go, moduleHref } from '../lib/route'
 import type { Proc } from '../lib/types'
+import { setTheme, THEMES } from '../lib/theme'
 import { startPlaces } from '../lib/work'
 import { MODULES } from '../modules/registry'
 import { Icon, type IconName } from './Icon'
@@ -96,6 +97,11 @@ export function Palette({ onClose }: { onClose: () => void }) {
       if (hit('add project new')) out.push({ key: 'a:add', icon: 'plus', label: 'Add a project', sub: 'Name, local and live URLs', run: () => go('#/m/projects/new') })
       if (hit('add url link website new')) out.push({ key: 'a:url', icon: 'plus', label: 'Add a URL', sub: 'Any site or service to link and watch', run: () => go('#/m/urls/new') })
       if (hit('scan folders directories roots')) out.push({ key: 'a:folders', icon: 'folder', label: 'Scan folders', sub: 'Choose where projects are found', run: () => go('#/m/projects/folders') })
+      // `theme`, `dark`, or a theme's name: switch to it and stay.
+      for (const t of THEMES) {
+        if (hit(`theme ${t.label} ${t.scheme ?? 'auto system'} ${t.scheme === 'dark' ? 'night' : t.scheme === 'light' ? 'day' : ''}`))
+          out.push({ key: `t:${t.id}`, icon: 'theme', label: `Theme: ${t.label}`, sub: t.id === 'auto' ? 'Paper by day, Graphite by night, as the system says' : `A ${t.scheme} theme, for this browser`, run: () => setTheme(t.id) })
+      }
     }
     // Nothing typed yet: the pinned projects open the list, one Enter away.
     if (!needle) {

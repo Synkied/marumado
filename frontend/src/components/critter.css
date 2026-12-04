@@ -80,3 +80,124 @@
 .critter__z {
   opacity: 0.8;
 }
+
+/* ---------- a change of state, once ----------
+   When an agent's state changes, its critter reacts for under a second, then holds its new pose: no loops, so
+   nothing repaints while nothing happens. The only bounce in Marumado, and only here: it is how a pet says so.
+   prefers-reduced-motion zeroes these (index.css), leaving the pose. */
+
+.critter--hop .critter__body {
+  animation: critter-hop 720ms var(--ease) 1;
+}
+
+.critter--hop .critter__check {
+  stroke-dasharray: 1;
+  animation: critter-draw 520ms 220ms var(--ease) 1 backwards;
+}
+
+.critter--startle .critter__body {
+  animation: critter-startle 560ms ease-out 1;
+}
+
+.critter--startle .critter__ask {
+  transform-origin: 0% 100%;
+  animation: critter-pop 420ms 120ms var(--ease) 1 backwards;
+}
+
+.critter--stretch .critter__body {
+  animation: critter-stretch 620ms var(--ease) 1;
+}
+
+.critter--stretch .critter__trace {
+  stroke-dasharray: 1;
+  animation: critter-draw 800ms 120ms ease-out 1 backwards;
+}
+
+.critter--settle .critter__body {
+  animation: critter-settle 900ms var(--ease) 1;
+}
+
+.critter--settle .critter__z {
+  animation: critter-drift 900ms ease-out 1 backwards;
+}
+
+/* Up, a squash on landing, and still. */
+@keyframes critter-hop {
+  0% {
+    transform: translateY(0) scale(1, 1);
+  }
+  18% {
+    transform: translateY(1px) scale(1.06, 0.92);
+  }
+  42% {
+    transform: translateY(-7px) scale(0.96, 1.05);
+  }
+  70% {
+    transform: translateY(0) scale(1.05, 0.95);
+  }
+  100% {
+    transform: translateY(0) scale(1, 1);
+  }
+}
+
+/* A quick shake of surprise. */
+@keyframes critter-startle {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  20% {
+    transform: rotate(-7deg);
+  }
+  45% {
+    transform: rotate(6deg);
+  }
+  70% {
+    transform: rotate(-3deg);
+  }
+}
+
+@keyframes critter-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+/* Taller for a moment, as if sitting up. */
+@keyframes critter-stretch {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  35% {
+    transform: scale(0.95, 1.09);
+  }
+}
+
+/* Sinks a little, as if lying down. */
+@keyframes critter-settle {
+  0%,
+  100% {
+    transform: scale(1, 1);
+  }
+  45% {
+    transform: scale(1.05, 0.93);
+  }
+}
+
+@keyframes critter-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes critter-drift {
+  from {
+    opacity: 0;
+    transform: translate(-2px, 3px);
+  }
+}

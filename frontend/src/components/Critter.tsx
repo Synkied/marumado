@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import type { AgentStatus } from '../lib/types'
 import './critter.css'
 
@@ -168,13 +169,44 @@ function Prop({ status, t, cy }: { status: AgentStatus; t: Traits; cy: number })
   }
 }
 
+/** How a critter takes a change of state, once, then holds still: a hop when its turn is done, a start when it
+    needs you, a stretch as it gets to work, settling down when it goes idle. */
+type Moment = 'hop' | 'startle' | 'stretch' | 'settle'
+const MOMENT_MS = 900
+
+function momentOf(from: AgentStatus, to: AgentStatus): Moment | null {
+  if (to === 'done') return 'hop'
+  if (to === 'blocked') return 'startle'
+  if (to === 'working' && from !== 'working') return 'stretch'
+  if (to === 'idle' && from !== 'unknown') return 'settle'
+  return null
+}
+
+/** The moment playing for `status`, if it just changed. Nothing on first sight: a page opening isn't news. */
+function useMoment(status: AgentStatus): Moment | null {
+  const prev = useRef(status)
+  const [moment, setMoment] = useState<Moment | null>(null)
+  useEffect(() => {
+    const from = prev.current
+    if (from === status) return
+    prev.current = status
+    const m = momentOf(from, status)
+    setMoment(m)
+    if (!m) return
+    const timer = window.setTimeout(() => setMoment(null), MOMENT_MS)
+    return () => window.clearTimeout(timer)
+  }, [status])
+  return moment
+}
+
 /** One agent as a small ink critter, unique to it (seeded by `seed`) and posed by what it is doing. Decorative: the
     control that holds it carries the words. */
 export function Critter({ seed, status, size = 48 }: { seed: string; status: AgentStatus; size?: number }) {
   const t = traitsOf(seed)
   const cy = GROUND - (t.feet ? 2.5 : 0) - t.ry
+  const moment = useMoment(status)
   return (
-    <svg className={`critter critter--${status}`} viewBox="0 0 48 48" width={size} height={size} aria-hidden="true">
+    <svg className={`critter critter--${status}${moment ? ` critter--${moment}` : ''}`} viewBox="0 0 48 48" width={size} height={size} aria-hidden="true">
       {/* At work it writes its own record along the ground, as every channel here does. */}
       {status === 'working' && <path className="critter__trace" pathLength={1} d={`M4 ${GROUND + 3.5}l3 -2 3 2.5 3 -3.5 3 3 3 -1 3 1.5 3 -2.5 3 2 3 -1.5 3 1`} />}
       <g className="critter__body">
