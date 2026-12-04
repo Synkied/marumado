@@ -33,7 +33,7 @@
 :root {
   /* Colour roles. Text is ink, ink-2 or signal-text; ink-3 is for strokes only. */
   --ground: #e7e5e0; /* the appliance's warm grey body */
-  --ground-raised: #f4f3f0; /* a panel set on the body: sheets, the sidebar, the search palette, menus */
+  --ground-raised: #f4f3f0; /* a panel set on the body: sheets, the search palette, menus */
   --well: #e7e5e0; /* sunk into a panel: fields, segmented controls, the pets' round windows, dial faces */
   --ink: #1c1c1b;
   --ink-2: #5f5e5a; /* 6.2:1 on a panel, 5.6:1 on the body */

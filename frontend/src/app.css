@@ -393,55 +393,13 @@
     overflow-y: auto;
     overscroll-behavior: contain;
   }
-  /* The sidebar is a panel of its own beside the sheet's. */
-  .panel {
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
-    padding: var(--sp-3) var(--sp-4);
-    border-radius: var(--radius-xl);
-    background: var(--ground-raised);
-    box-shadow: var(--shadow-panel);
-  }
   .logs {
     max-height: min(62vh, 720px);
   }
 
-  /* The sidebar: the pinned projects by name, or only their first letters as a rail. */
-  .main {
-    grid-template-columns: clamp(196px, 14vw, 236px) minmax(0, 1fr);
-    transition: grid-template-columns var(--dur-base) var(--ease);
-  }
-  .main--rail {
-    grid-template-columns: 68px minmax(0, 1fr);
-  }
-  .main--solo {
+  /* A module page: its sheet alone, the full width. */
+  .main--sheet {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .panel__toggle {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-4);
-    padding: var(--sp-5) 0;
-    border: 0;
-    background: none;
-    color: var(--ink-2);
-    font-size: var(--text-md);
-    letter-spacing: var(--track-snug);
-  }
-  .panel__toggle:hover {
-    color: var(--ink);
-  }
-
-  /* Rail: only the maru, the dial of each module. */
-  .panel--rail .panel__toggle {
-    justify-content: center;
-  }
-  .panel--rail .panel__toggle svg {
-    transform: rotate(180deg);
-  }
-  .panel--rail .panel__toggle-text {
-    display: none;
   }
   /* A sheet that fills the column, its last child (a terminal) taking the leftover height. */
   .sheet--fill {
@@ -466,9 +424,6 @@
 }
 
 @media (max-width: 860px) {
-  .panel__toggle {
-    display: none;
-  }
   .sheet--fill .term {
     height: 62dvh;
   }
@@ -1591,12 +1546,6 @@ a.agent-fit,
   }
 }
 
-.panel {
-  position: relative;
-  display: grid;
-  align-content: start;
-}
-
 .cell {
   flex: 1 1 0;
   display: grid;
@@ -2708,9 +2657,6 @@ button.chip:disabled {
   }
   .main {
     grid-template-columns: 1fr;
-  }
-  .panel {
-    border-right: 0;
   }
   /* The work dials take a row of their own under the bar, names under the dials. */
   .work {
@@ -4469,7 +4415,7 @@ details[open] > summary.rstep__line .rstep__title {
   color: var(--ink-2);
 }
 
-/* ---------- pinned projects: a pin on each, and a short list in the sidebar ---------- */
+/* ---------- pinned projects: a pin on each card, row and project page ---------- */
 
 .pin {
   display: inline-grid;
@@ -4508,112 +4454,6 @@ details[open] > summary.rstep__line .rstep__title {
 
 .row > .pin {
   margin-left: 0;
-}
-
-.pinned {
-  display: grid;
-  gap: var(--sp-2);
-  margin: 0 var(--sp-3) 0 0;
-}
-
-.pinned__title {
-  margin: 0;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-strong);
-  letter-spacing: var(--track-caps-wide);
-  text-transform: uppercase;
-  color: var(--ink-2);
-}
-
-.pinned__list {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.pinned__item {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
-  padding: var(--sp-2) 0;
-  color: var(--ink-2);
-  font-size: var(--text-md);
-  text-decoration: none;
-}
-
-.pinned__item:hover,
-.pinned__item.is-active {
-  color: var(--ink);
-}
-
-.pinned__item.is-active .pinned__name {
-  text-decoration: underline;
-  text-decoration-color: var(--mod);
-  text-underline-offset: 0.3em;
-}
-
-.pinned__name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pinned__short {
-  display: none;
-}
-
-/* On the rail: the first letters of each, in a small ring. */
-.panel--rail .pinned {
-  margin: 0;
-  justify-items: center;
-}
-
-.panel--rail .pinned__title {
-  font-size: var(--text-2xs);
-  letter-spacing: var(--track-caps);
-}
-
-.panel--rail .pinned__list {
-  gap: var(--sp-2);
-}
-
-.panel--rail .pinned__item {
-  position: relative;
-  justify-content: center;
-  padding: 0;
-}
-
-.panel--rail .pinned__name {
-  display: none;
-}
-
-.panel--rail .pinned__short {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border: 1px solid var(--rule);
-  border-radius: 50%;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-strong);
-  text-transform: uppercase;
-}
-
-.panel--rail .pinned__item:hover .pinned__short,
-.panel--rail .pinned__item.is-active .pinned__short {
-  border-color: var(--mod);
-}
-
-.panel--rail .pinned__item .row__lamp {
-  position: absolute;
-  top: 0;
-  right: 0;
-}
-
-.panel--rail .pinned__item .row__lamp:not(.row__lamp--on) {
-  display: none;
 }
 
 /* One line: a long title is cut with an ellipsis; Watch live, Save and Delete sit together at its end, centred on it. */

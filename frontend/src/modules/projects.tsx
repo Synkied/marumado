@@ -742,7 +742,7 @@ export function ProjectForm({ project, kind = project?.kind ?? 'project', onDone
         <input value={form.tags} onChange={set('tags')} />
       </label>
       <label className="field field--check">
-        <input type="checkbox" checked={form.pinned} onChange={set('pinned')} /> Pinned: at the top of Projects and in the sidebar
+        <input type="checkbox" checked={form.pinned} onChange={set('pinned')} /> Pinned: at the top of Projects and first in search
       </label>
       {error && <p className="notice signal-text">{error}</p>}
       <div className="sheet__actions" style={{ justifyContent: 'start' }}>

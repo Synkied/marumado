@@ -172,7 +172,7 @@ A warm grey appliance with one orange and one green light; module colours where 
 - **Module colours** (`module-*`): one colour per module, at the chart recorder's full chroma so channels tell apart at a glance, used for chart channels (the hour ribbon's reading/editing/running/thinking, strip charts, the record's marks inside a dial) and module icons. Never for state.
 
 ### Neutral
-- **Body** (`body`): the page, and the grey of every well, tile and round window. **Panel** (`panel`): sheets, the sidebar, home's machine panels, the key strip, the palette, menus, the desktop card.
+- **Body** (`body`): the page, and the grey of every well, tile and round window. **Panel** (`panel`): sheets, home's machine panels, the key strip, the palette, menus, the desktop card.
 - **Ink** (`ink`): text and the darkest marks, a dial's value arc. **Ink-2** (6.2:1 on a panel): all secondary text. **Ink-3**: resting lights, strokes; never text.
 - **Graphite** (`graphite`, text `on-graphite`): the pressed key: the open module in the key strip, the pressed segment, a key on hover, the streaming key when on, text selection. At night it turns pale (`night-ink`) with dark text.
 - **Track** (`track`): the empty part of a meter and a dial's scale. **Rules** (`rule`, `rule-soft`): hairlines inside a panel.
@@ -212,7 +212,7 @@ A warm grey appliance with one orange and one green light; module colours where 
 
 - **The top bar** sits on the body: back/forward, the wordmark, the machine picker (on machine pages), the streaming and lock keys (round, on a panel), then the **key strip** (a pill panel holding one key per work module, each a small dial and its name, and the top pets in round windows after a hairline), the round search key, CPU/RAM, and the status light with its words. Below 1600px 丸窓 goes first; with the picker also in the bar, the keys drop their names; from 861–1365px they always do.
 - **Home** scrolls to the window's edges: "Agents at work" as a panel, then each machine as a panel (machines that need you first).
-- **A module page** is the sheet in one panel beside the sidebar panel (pinned projects); the Agents page is two panels of its own, the list and the open agent. On wide screens the app is one viewport tall and each panel scrolls on its own. Panels are `--gutter` apart.
+- **A module page** is the sheet in one panel, the full width; the Agents page is two panels of its own, the list and the open agent. On wide screens the app is one viewport tall and each panel scrolls on its own. Panels are `--gutter` apart.
 - **Below 860px** the key strip takes a row of its own under the bar, names under the dials; a module page is its sheet panel alone with a Home back link. Every control is at least 44px tall.
 - Inside a panel, lists are rows of at least 56px on `rule-soft` hairlines; grids of tiles use `auto-fill` with a `min(100%, …)` minimum, so they never scroll sideways.
 

@@ -35,6 +35,6 @@ export function restLoops() {
     window.clearTimeout(still)
     still = window.setTimeout(() => delete root.dataset.scrolling, 250)
   }
-  // Every scroller, not only the page: the sheets and the sidebar scroll on their own.
+  // Every scroller, not only the page: the sheets scroll on their own.
   document.addEventListener('scroll', scrolled, { capture: true, passive: true })
 }

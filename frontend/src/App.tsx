@@ -15,7 +15,6 @@ import { useStreaming } from './lib/streaming'
 import { useIsNarrow } from './lib/useIsNarrow'
 import { go, useRoute } from './lib/route'
 import { meta, useSummaries } from './modules/registry'
-import { pinnedProjects, PinnedProjects } from './modules/projectPin'
 import { SheetFor } from './modules/sheets'
 import { TopPets } from './modules/agentPulse'
 import { Fleet } from './modules/fleet'
@@ -190,36 +189,11 @@ function StatusBadge() {
   )
 }
 
-const SIDEBAR_KEY = 'marumado.sidebar'
-
-/** Whether the sidebar shows the pinned projects' names or only their first letters; remembered in this browser. */
-function useSidebarOpen(): [boolean, () => void] {
-  const [open, setOpen] = useState(() => {
-    try {
-      return localStorage.getItem(SIDEBAR_KEY) === 'open'
-    } catch {
-      return false
-    }
-  })
-  const toggle = () =>
-    setOpen((o) => {
-      try {
-        localStorage.setItem(SIDEBAR_KEY, o ? 'closed' : 'open')
-      } catch {
-        /* not remembered */
-      }
-      return !o
-    })
-  return [open, toggle]
-}
-
 export default function App() {
   useAgentCallbacks()
   const route = useRoute()
-  const { projects } = useHub()
   const [paletteOpen, setPaletteOpen] = useState(false)
   const narrow = useIsNarrow()
-  const [sidebarOpen, toggleSidebar] = useSidebarOpen()
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -248,8 +222,6 @@ export default function App() {
 
   const home = route.kind === 'home'
   const activeModule = route.kind === 'module' ? route.id : undefined
-  // The sidebar holds only the pinned projects for now: none pinned (or a phone), no sidebar.
-  const sidebar = !narrow && pinnedProjects(projects).length > 0
 
   return (
     <TokenGate>
@@ -276,16 +248,7 @@ export default function App() {
             <Fleet />
           </main>
         ) : (
-          <main className={`main${sidebar ? (sidebarOpen ? '' : ' main--rail') : ' main--solo'}`}>
-            {sidebar && (
-              <section className={`panel${sidebarOpen ? '' : ' panel--rail'}`} aria-label="Sidebar">
-                <button className="panel__toggle" type="button" onClick={toggleSidebar} aria-expanded={sidebarOpen} title={sidebarOpen ? 'Show only their first letters' : 'Show the names'}>
-                  <Icon name="back" size={16} />
-                  <span className="panel__toggle-text">{sidebarOpen ? 'Less' : 'More'}</span>
-                </button>
-                <PinnedProjects />
-              </section>
-            )}
+          <main className="main main--sheet">
             <section className={`side${activeModule ? ` mod-${activeModule}` : ''}`}>
               {narrow && (
                 <button className="side__back" type="button" onClick={() => go('#/')}>
