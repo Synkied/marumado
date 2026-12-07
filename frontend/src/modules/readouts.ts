@@ -1,4 +1,5 @@
 import { CPU_BUDGET, DISK_BUDGET, MEM_BUDGET, type ModuleId } from '../lib/hub'
+import type { SealPart, SealShape } from '../components/Seal'
 import type { Machine, Project } from '../lib/types'
 
 /** One reading on a machine's block on home. A module that adds a reading adds one entry to READOUTS.
@@ -9,7 +10,7 @@ export type ReadoutId = 'cpu' | 'memory' | 'disk' | 'agents' | 'docker' | 'proje
 export type ReadoutContext = { projects?: Project[] }
 
 /** One part of a seal: on (running, working, up), off (idle, stopped), or fault (needs you). */
-export type Part = 'on' | 'off' | 'fault'
+export type Part = SealPart
 
 /** What a readout cell shows: its seal (a small round chart in the module's pen), its value, and under it a line of
     words or the CPU's trace. The value stays a number or a word or two ("8%", "2 of 4", "1 down", "off"), so it
@@ -19,8 +20,7 @@ export type Reading = {
   value: string
   detail?: string
   state: 'ok' | 'off' | 'fault'
-  /** share: an arc of 0..1 with a budget tick; parts: one arc per item, as on the module's disc */
-  seal?: { kind: 'share'; value: number; limit?: number } | { kind: 'parts'; items: Part[] }
+  seal?: SealShape
   graphic?: { kind: 'trace'; values: (number | null)[]; limit: number }
   /** the longer story, for the cell's tooltip */
   title?: string

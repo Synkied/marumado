@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react'
 import { clockOf, compass, dayName, daylight, degrees, uvWords, weatherIcon, type Weather, type WeatherDay, type WeatherHour } from '../lib/weather'
 import { Icon } from './Icon'
+import { Seal, type SealShape } from './Seal'
 import './weather.css'
 
 const COL = 52 // one hour's column in the strip, in px
@@ -17,9 +18,20 @@ function Hours({ hours }: { hours: WeatherHour[] }) {
   const points = hours.map((h, i) => (h.temperature == null ? null : ([i * COL + COL / 2, y(h.temperature)] as const)))
   const line = points.reduce((d, p, i) => (p ? `${d}${!d || !points[i - 1] ? 'M' : 'L'}${p[0]},${p[1].toFixed(1)}` : d), '')
   const width = hours.length * COL
+  // The night as quiet bands behind the strip, one per run of dark hours.
+  const nights = hours.reduce<{ from: number; to: number }[]>((runs, h, i) => {
+    if (h.day) return runs
+    const last = runs[runs.length - 1]
+    if (last && last.to === i) last.to = i + 1
+    else runs.push({ from: i, to: i + 1 })
+    return runs
+  }, [])
   return (
     <div className="wx__strip" tabIndex={0} aria-label="Next 24 hours">
       <div className="wx__hours" style={{ width }}>
+        {nights.map((r) => (
+          <span key={r.from} className="wx__night" style={{ left: r.from * COL, width: (r.to - r.from) * COL }} aria-hidden="true" />
+        ))}
         <div className="wx__row">
           {hours.map((h, i) => (
             <span key={h.time} className="wx__cell wx__time">
@@ -106,22 +118,50 @@ function Days({ days, current }: { days: WeatherDay[]; current: number | null })
   )
 }
 
-function Fact({ label, value, sub, children }: { label: string; value: string; sub?: string; children?: ReactNode }) {
+/** One reading as a tile, as on home: its name and small dial, the value large, what it means under it. */
+function Fact({ label, value, sub, seal, dial }: { label: string; value: string; sub?: string; seal?: SealShape; dial?: ReactNode }) {
   return (
     <div className="wx__fact">
       <dt>{label}</dt>
-      <dd>
-        <span className="wx__value">
-          {children}
-          {value}
-        </span>
-        {sub && <span className="wx__sub">{sub}</span>}
-      </dd>
+      <dd className="wx__dial">{dial ?? <Seal seal={seal} off={!seal} />}</dd>
+      <dd className="wx__value">{value}</dd>
+      {sub && <dd className="wx__sub">{sub}</dd>}
     </div>
   )
 }
 
+/** The wind as a compass face: a ring with north marked, and a needle pointing where the wind goes. */
+function Compass({ from }: { from: number | null | undefined }) {
+  return (
+    <svg className="wx__compass" viewBox="0 0 40 40" aria-hidden="true">
+      <circle className="wx__compass-ring" cx="20" cy="20" r="15" />
+      <path className="wx__compass-north" d="M20 0.5V9.5" />
+      {from != null && (
+        <g className="wx__needle" style={{ transform: `rotate(${from + 180}deg)` }}>
+          <path d="M20 28V12.5M16 16.5l4-4 4 4" />
+        </g>
+      )}
+    </svg>
+  )
+}
+
 const num = (n: number | null | undefined, digits = 0) => (n == null ? '–' : n.toFixed(digits))
+
+/** Minutes into the day of a local time (`2026-12-07T08:29` or `08:29`). */
+const minutes = (t: string | null | undefined) => {
+  const m = t ? /(\d{2}):(\d{2})/.exec(t.slice(t.indexOf('T') + 1)) : null
+  return m ? +m[1] * 60 + +m[2] : null
+}
+
+/** A value on a seal's scale from lo to hi, with an optional tick (a peak, a normal). */
+const share = (value: number | null | undefined, lo: number, hi: number, tick?: number | null): SealShape | undefined => {
+  if (value == null) return undefined
+  const at = (v: number) => Math.max(0, Math.min(1, (v - lo) / (hi - lo)))
+  return { kind: 'share', value: at(value), limit: tick == null ? undefined : at(tick) }
+}
+
+/** Sea-level pressure in words, around the standard 1013 hPa. */
+const pressureWords = (p: number | null | undefined) => (p == null ? undefined : p >= 1022 ? 'High, settled' : p <= 1004 ? 'Low, unsettled' : 'Near normal')
 
 /** The weather at the place chosen, in full: now, the next 24 hours and the week. Opened from the top bar's key. */
 export function WeatherPanel({ weather, onClose, onSettings }: { weather: Weather; onClose: () => void; onSettings: () => void }) {
@@ -142,6 +182,9 @@ export function WeatherPanel({ weather, onClose, onSettings }: { weather: Weathe
   const today = n.days?.[0]
   const rise = n.sunrise ?? today?.sunrise
   const set = n.sunset ?? today?.sunset
+  // The day so far, from sunrise to sunset, on the sun's seal.
+  const [riseAt, setAt, nowAt] = [minutes(rise), minutes(set), minutes(n.time)]
+  const sun = riseAt != null && setAt != null && nowAt != null && setAt > riseAt ? share(nowAt, riseAt, setAt) : undefined
 
   return (
     <dialog
@@ -207,23 +250,23 @@ export function WeatherPanel({ weather, onClose, onSettings }: { weather: Weathe
             label="Wind"
             value={`${num(n.wind)} ${units.wind}`}
             sub={[compass(n.wind_direction) && `from ${compass(n.wind_direction)}`, n.gusts != null ? `gusts ${num(n.gusts)}` : ''].filter(Boolean).join(' · ')}
-          >
-            {n.wind_direction != null && (
-              // The arrow points where the wind goes: away from where it comes from.
-              <span className="wx__wind" style={{ transform: `rotate(${n.wind_direction + 90}deg)` }} aria-hidden="true">
-                <Icon name="arrow" size={16} />
-              </span>
-            )}
-          </Fact>
-          <Fact label="Humidity" value={n.humidity != null ? `${num(n.humidity)}%` : '–'} sub={n.cloud_cover != null ? `${num(n.cloud_cover)}% cloud cover` : undefined} />
+            dial={<Compass from={n.wind_direction} />}
+          />
+          <Fact label="Humidity" value={n.humidity != null ? `${num(n.humidity)}%` : '–'} sub={n.cloud_cover != null ? `${num(n.cloud_cover)}% cloud cover` : undefined} seal={share(n.humidity, 0, 100)} />
           <Fact
             label="Rain today"
             value={n.rain_chance != null ? `${n.rain_chance}%` : '–'}
             sub={today?.precipitation != null ? `${num(today.precipitation, units.precipitation === 'in' ? 2 : 1)} ${units.precipitation} expected` : undefined}
+            seal={share(n.rain_chance, 0, 100)}
           />
-          <Fact label="UV index" value={num(n.uv)} sub={[uvWords(n.uv), today?.uv_max != null ? `peak ${num(today.uv_max)}` : ''].filter(Boolean).join(' · ')} />
-          <Fact label="Pressure" value={n.pressure != null ? `${num(n.pressure)} hPa` : '–'} />
-          <Fact label="Sun" value={`${clockOf(rise)} – ${clockOf(set)}`} sub={daylight(rise, set) ? `${daylight(rise, set)} of daylight` : undefined} />
+          <Fact
+            label="UV index"
+            value={num(n.uv)}
+            sub={[uvWords(n.uv), today?.uv_max != null ? `peak ${num(today.uv_max)}` : ''].filter(Boolean).join(' · ')}
+            seal={share(n.uv, 0, 11, today?.uv_max != null && n.uv != null && today.uv_max > n.uv ? today.uv_max : null)}
+          />
+          <Fact label="Pressure" value={n.pressure != null ? `${num(n.pressure)} hPa` : '–'} sub={pressureWords(n.pressure)} seal={share(n.pressure, 970, 1050, 1013)} />
+          <Fact label="Sun" value={`${clockOf(rise)}–${clockOf(set)}`} sub={daylight(rise, set) ? `${daylight(rise, set)} of daylight` : undefined} seal={sun} />
         </dl>
 
         {!!n.hours?.length && (

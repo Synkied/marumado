@@ -108,6 +108,8 @@
 }
 
 .wx__temp {
+  display: flex;
+  align-items: flex-start;
   font-family: var(--f-mono);
   font-size: var(--text-display);
   font-weight: var(--weight-light);
@@ -117,9 +119,10 @@
 }
 
 .wx__unit {
+  margin: var(--sp-2) 0 0 var(--sp-1);
   font-size: var(--text-xl);
+  letter-spacing: 0;
   color: var(--ink-2);
-  vertical-align: top;
 }
 
 .wx__words {
@@ -167,36 +170,82 @@
 
 .wx__fact {
   display: grid;
-  align-content: start;
-  gap: var(--sp-3);
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'label dial'
+    'value value'
+    'sub sub';
+  align-items: center;
+  column-gap: var(--sp-4);
+  container-type: inline-size;
   padding: var(--sp-6) var(--sp-7);
   border-radius: var(--radius-lg);
-  background: var(--ground);
+  background: var(--well);
+}
+
+.wx__fact dt {
+  grid-area: label;
 }
 
 .wx__fact dd {
-  display: grid;
-  gap: var(--sp-1);
   margin: 0;
 }
 
+.wx__dial {
+  grid-area: dial;
+  display: grid;
+}
+
 .wx__value {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
+  grid-area: value;
+  margin-top: var(--sp-1);
+  overflow: hidden;
   font-family: var(--f-mono);
-  font-size: var(--text-lg);
+  font-size: min(var(--text-2xl), 12cqi);
+  line-height: 1.15;
+  letter-spacing: var(--track-display);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .wx__sub {
+  grid-area: sub;
+  margin-top: var(--sp-2);
   font-size: var(--text-sm);
   color: var(--ink-2);
 }
 
-.wx__wind {
-  display: inline-grid;
-  transition: transform var(--dur-slow) var(--ease);
+/* The wind's compass: the seal's ring closed, north marked, a needle where the wind goes. */
+.wx__compass {
+  width: 32px;
+  height: 32px;
+  overflow: visible;
+}
+
+.wx__compass-ring {
+  fill: none;
+  stroke: color-mix(in oklab, var(--track) 70%, var(--ink-3));
+  stroke-width: 4.5;
+}
+
+.wx__compass-north {
+  stroke: var(--ink-2);
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.wx__needle {
+  transform-origin: 20px 20px;
+  transition: transform var(--dur-sweep) var(--ease);
+}
+
+.wx__needle path {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 /* ---------- the next 24 hours ---------- */
@@ -214,8 +263,23 @@
 }
 
 .wx__hours {
+  position: relative;
   display: grid;
   gap: var(--sp-2);
+}
+
+/* Hours after dark, as a quiet band of the body's grey behind the strip. */
+.wx__night {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: var(--radius-md);
+  background: var(--well);
+}
+
+.wx__row,
+.wx__curve {
+  position: relative;
 }
 
 .wx__row {
