@@ -3,7 +3,7 @@ import { Icon } from '../components/Icon'
 import { agentKey, sourceOf } from '../lib/agents'
 import { api } from '../lib/api'
 import { useHub } from '../lib/hub'
-import type { Agent, Plan } from '../lib/types'
+import type { Agent, Plan, QueuedStep } from '../lib/types'
 import { usePoll } from '../lib/usePoll'
 import { GoButton, NewPlan, PlanNav, PlanPage, PlansList, type PlanPlace } from './plans'
 
@@ -110,7 +110,10 @@ function AgentQueue({ agent, open }: { agent: Agent; open: (plan: number) => voi
   const [ask, setAsk] = useState(rememberedAsk)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const queued = a.queued ?? []
+  // The queue as the last "Queue it" answered it: shown until the listing of the agents, asked again, has it too.
+  const [fresh, setFresh] = useState<QueuedStep[] | null>(null)
+  const sent = useRef(0)
+  const queued = fresh ?? a.queued ?? []
   const gone = !!agents && !agents.agents.some((x) => agentKey(x) === agentKey(agent))
 
   const queue = async (e?: FormEvent) => {
@@ -120,12 +123,14 @@ function AgentQueue({ agent, open }: { agent: Agent; open: (plan: number) => voi
     setBusy(true)
     setError('')
     try {
-      await api(`agents/${encodeURIComponent(a.pane_id)}/queue`, {
+      const made = await api<{ queued: QueuedStep[] }>(`agents/${encodeURIComponent(a.pane_id)}/queue`, {
         method: 'POST',
         json: { prompt: text.trim(), ask, source: sourceOf(a) },
       })
       setText('')
-      refreshAgents()
+      setFresh(made.queued)
+      const mine = ++sent.current
+      refreshAgents().finally(() => mine === sent.current && setFresh(null))
       refreshTasks()
       plans.refresh()
     } catch (err) {

@@ -949,9 +949,12 @@ def agents(request):
     # The plans' steps waiting for each agent, next first; `asking`: its turn has come, it waits for the owner's go.
     queued = plans.queued_for_agents()
     for a in data['agents']:
-        a['queued'] = [{'id': t.id, 'title': t.title, 'plan': t.plan_id, 'asking': t.asking}
-                       for t in queued.get((a.get('source', herdr.ENV), a['pane_id']), [])]
+        a['queued'] = [_queued_row(t) for t in queued.get((a.get('source', herdr.ENV), a['pane_id']), [])]
     return Response(data)
+
+
+def _queued_row(t: Task) -> dict:
+    return {'id': t.id, 'title': t.title, 'plan': t.plan_id, 'asking': t.asking}
 
 
 def _projects_of(listed: list[dict]) -> dict[int, Project]:
@@ -978,16 +981,23 @@ def agent_queue(request, pane_id: str):
         source = _agent_source(request)
     except ValueError as exc:
         return Response({'detail': str(exc)}, status=400)
-    agent = next((a for a in herdr.agents()['agents'] if a.get('source', herdr.ENV) == source.id and a['pane_id'] == pane_id), None)
+    # Only its own source is asked: listing every source and machine made queueing slow.
+    agent = next((a for a in herdr.agents(only=source)['agents'] if a.get('source', herdr.ENV) == source.id and a['pane_id'] == pane_id), None)
     if agent is None or agent.get('kind') == 'terminal':
         return Response({'detail': 'No such agent open.'}, status=404)
     made = TaskSerializer(data={'title': request.data.get('title', ''), 'prompt': request.data.get('prompt', '')})
     made.is_valid(raise_exception=True)
     step = plans.queue_for(source.id, pane_id, agent, _projects_of([agent]).get(id(agent)), made.validated_data['title'],
                            made.validated_data.get('prompt', ''), ask=bool(request.data.get('ask')))
-    plans.advance()
-    step.refresh_from_db()
-    return Response(TaskSerializer(step).data, status=201)
+    # A free agent starts on it now; one at work or waiting on you can't yet, and the monitor starts it when it can.
+    if agent.get('status') in plans.FREE:
+        plans.advance()
+        step.refresh_from_db()
+    # Its queue as it now stands, so the page shows the step without waiting for the next listing of the agents.
+    queued = plans.queued_for_agents().get((source.id, pane_id), [])
+    return Response({**TaskSerializer(step).data,
+                     'queued': [_queued_row(t) for t in queued]},
+                    status=201)
 
 
 class AgentSourceViewSet(viewsets.ModelViewSet):

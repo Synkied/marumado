@@ -451,6 +451,7 @@ class PlanTests(TestCase):
             second = self.api.post('/api/agents/w9:p1/queue', {'title': 'Then release', 'ask': True, 'source': 0}, format='json')
             self.assertEqual(self.api.post('/api/agents/w9:p2/queue', {'title': 'x', 'source': 0}, format='json').status_code, 404)
         self.assertEqual((first.status_code, second.status_code), (201, 201), first.content)
+        self.assertEqual([q['title'] for q in second.json()['queued']], ['Then the docs', 'Then release'], 'it answers with its queue')
         plan = Plan.objects.get()
         self.assertEqual((plan.title, plan.running, plan.pane_id), ('Next for mine', True, 'w9:p1'))
         self.assertEqual([[t.title for t in row] for row in plans.rows(plan)], [['Then the docs'], ['Then release']])

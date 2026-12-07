@@ -724,15 +724,19 @@ def forget_failures() -> None:
         _saved.clear()
 
 
-def agents(include_machines: bool = True) -> dict:
+def agents(include_machines: bool = True, only: 'int | Source | None' = None) -> dict:
     """Every live agent in every source, with its state and what its terminal says it is doing.
     `available`: at least one source answered. `sources`: each one, and whether it answered.
-    `include_machines` False leaves out other machines' agents (see sources())."""
-    try:
-        every = sources(include_machines)
-    except Exception as exc:  # the database isn't ready (first start, migrations)
-        log.warning('listing agent sources failed: %s', exc)
-        every = [_env_source()]
+    `include_machines` False leaves out other machines' agents (see sources()). `only`: just that source's, when
+    the others don't matter (they may be slow to answer: other machines, VMs)."""
+    if only is not None:
+        every = [get_source(only)]
+    else:
+        try:
+            every = sources(include_machines)
+        except Exception as exc:  # the database isn't ready (first start, migrations)
+            log.warning('listing agent sources failed: %s', exc)
+            every = [_env_source()]
     with ThreadPoolExecutor(max_workers=min(8, len(every))) as pool:
         listed = list(pool.map(_list, every))
     rows = [a for one in listed for a in one['agents']]
