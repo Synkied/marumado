@@ -3,10 +3,11 @@ import { api } from '../lib/api'
 import { setTheme, THEMES, useTheme } from '../lib/theme'
 import { placeLine, weatherIcon, degrees, weatherLine, type Weather, type WeatherPlace } from '../lib/weather'
 import { Icon } from './Icon'
+import { WeatherPanel } from './WeatherPanel'
 import './appearance.css'
 
 /** Where the weather comes from: search a place by name, pick it, Celsius or Fahrenheit, or no weather at all. */
-function WeatherSettings({ weather, onChange }: { weather: Weather | undefined; onChange: () => void }) {
+function WeatherSettings({ weather, onChange, onDetails }: { weather: Weather | undefined; onChange: () => void; onDetails: () => void }) {
   const [q, setQ] = useState('')
   const [found, setFound] = useState<WeatherPlace[] | null>(null)
   const [busy, setBusy] = useState(false)
@@ -68,6 +69,11 @@ function WeatherSettings({ weather, onChange }: { weather: Weather | undefined; 
               </button>
             ))}
           </span>
+          {weather?.now && (
+            <button className="btn" type="button" onClick={onDetails}>
+              Forecast
+            </button>
+          )}
           <button className="btn btn--quiet" type="button" disabled={busy} onClick={() => void forget()}>
             Remove
           </button>
@@ -108,11 +114,18 @@ function WeatherSettings({ weather, onChange }: { weather: Weather | undefined; 
   )
 }
 
-/** The appearance menu, from the top bar: the theme (this browser's) and the weather's place (this Marumado's). */
+/** The appearance menu, from the top bar: the theme (this browser's) and the weather's place (this Marumado's). Once
+    a place is chosen the key shows its weather and opens the weather panel, which leads on to this menu. */
 export function Appearance({ open, onOpen, onClose, weather, onWeatherChange }: { open: boolean; onOpen: () => void; onClose: () => void; weather: Weather | undefined; onWeatherChange: () => void }) {
   const theme = useTheme()
   const box = useRef<HTMLDivElement>(null)
   const now = weather?.place ? weather.now : null
+  // With a place, the key opens the weather itself; its panel leads on to this menu.
+  const [details, setDetails] = useState(false)
+  const showDetails = () => {
+    onClose()
+    setDetails(true)
+  }
 
   useEffect(() => {
     if (!open) return
@@ -135,9 +148,10 @@ export function Appearance({ open, onOpen, onClose, weather, onWeatherChange }: 
       <button
         className={`stream appearance__key${open ? ' stream--on' : ''}${now && weather?.error ? ' appearance__key--stale' : ''}`}
         type="button"
-        onClick={open ? onClose : onOpen}
-        aria-expanded={open}
-        title={now ? `${weatherLine(weather!)}. Click for the theme and weather.` : 'Theme and weather'}
+        onClick={open ? onClose : now ? showDetails : onOpen}
+        aria-expanded={open || details}
+        aria-haspopup="dialog"
+        title={now ? `${weatherLine(weather!)}. Click for the forecast.` : 'Theme and weather'}
       >
         <Icon name={now ? weatherIcon(now) : 'theme'} size={18} />
         {now && (
@@ -145,7 +159,7 @@ export function Appearance({ open, onOpen, onClose, weather, onWeatherChange }: 
             {degrees(now.temperature)}
           </span>
         )}
-        <span className="sr-only">{now ? `${weatherLine(weather!)}. Theme and weather` : 'Theme and weather'}</span>
+        <span className="sr-only">{now ? `${weatherLine(weather!)}. Forecast` : 'Theme and weather'}</span>
       </button>
       {open && (
         <div className="appearance__menu" role="dialog" aria-label="Theme and weather">
@@ -162,8 +176,18 @@ export function Appearance({ open, onOpen, onClose, weather, onWeatherChange }: 
               ))}
             </div>
           </section>
-          <WeatherSettings weather={weather} onChange={onWeatherChange} />
+          <WeatherSettings weather={weather} onChange={onWeatherChange} onDetails={showDetails} />
         </div>
+      )}
+      {details && weather?.now && (
+        <WeatherPanel
+          weather={weather}
+          onClose={() => setDetails(false)}
+          onSettings={() => {
+            setDetails(false)
+            onOpen()
+          }}
+        />
       )}
     </div>
   )

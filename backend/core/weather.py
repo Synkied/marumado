@@ -111,41 +111,105 @@ def search(q: str) -> list[dict]:
     ]
 
 
+def _sky(code) -> tuple[int, str, str]:
+    code = int(code or 0)
+    words, kind = CODES.get(code, ('Unknown', 'cloud'))
+    return code, words, kind
+
+
 def _fetch(p: dict) -> dict:
+    """The sky now, the next 24 hours and the next 7 days, in one request: the top bar reads the first part, the
+    weather panel all of it."""
+    f = p.get('unit') == 'f'
     r = httpx.get(
         FORECAST_URL,
         params={
             'latitude': p['latitude'],
             'longitude': p['longitude'],
-            'current': 'temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m',
-            'daily': 'temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset',
+            'current': 'temperature_2m,apparent_temperature,weather_code,is_day,wind_speed_10m,wind_direction_10m,'
+            'wind_gusts_10m,relative_humidity_2m,pressure_msl,cloud_cover,precipitation,uv_index',
+            'hourly': 'temperature_2m,precipitation_probability,weather_code,is_day',
+            'daily': 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,'
+            'sunrise,sunset,uv_index_max,wind_speed_10m_max',
             'timezone': 'auto',
-            'forecast_days': 1,
-            'temperature_unit': 'fahrenheit' if p.get('unit') == 'f' else 'celsius',
+            'forecast_days': 7,
+            'temperature_unit': 'fahrenheit' if f else 'celsius',
+            'wind_speed_unit': 'mph' if f else 'kmh',
+            'precipitation_unit': 'inch' if f else 'mm',
         },
         timeout=8,
         headers=HEADERS,
     )
     r.raise_for_status()
     data = r.json()
-    cur, day = data.get('current') or {}, data.get('daily') or {}
-    first = lambda k: (day.get(k) or [None])[0]  # noqa: E731
-    code = int(cur.get('weather_code') or 0)
-    words, kind = CODES.get(code, ('Unknown', 'cloud'))
+    cur, day, hour = data.get('current') or {}, data.get('daily') or {}, data.get('hourly') or {}
+    at = lambda block, k, i: ((block.get(k) or [])[i:i + 1] or [None])[0]  # noqa: E731
+    code, words, kind = _sky(cur.get('weather_code'))
+
+    # The next 24 hours, from the one under way (times are the place's own, `2026-12-07T14:00`).
+    hour_now = (cur.get('time') or '')[:13]
+    times = hour.get('time') or []
+    first = next((i for i, t in enumerate(times) if t[:13] >= hour_now), 0)
+    hours = []
+    for i in range(first, min(first + 24, len(times))):
+        h_code, h_words, h_kind = _sky(at(hour, 'weather_code', i))
+        hours.append({
+            'time': times[i],
+            'temperature': at(hour, 'temperature_2m', i),
+            'rain_chance': at(hour, 'precipitation_probability', i),
+            'code': h_code,
+            'words': h_words,
+            'kind': h_kind,
+            'day': bool(at(hour, 'is_day', i) if at(hour, 'is_day', i) is not None else 1),
+        })
+
+    days = []
+    for i, date in enumerate(day.get('time') or []):
+        d_code, d_words, d_kind = _sky(at(day, 'weather_code', i))
+        days.append({
+            'date': date,
+            'code': d_code,
+            'words': d_words,
+            'kind': d_kind,
+            'high': at(day, 'temperature_2m_max', i),
+            'low': at(day, 'temperature_2m_min', i),
+            'rain_chance': at(day, 'precipitation_probability_max', i),
+            'precipitation': at(day, 'precipitation_sum', i),
+            'sunrise': at(day, 'sunrise', i),
+            'sunset': at(day, 'sunset', i),
+            'uv_max': at(day, 'uv_index_max', i),
+            'wind_max': at(day, 'wind_speed_10m_max', i),
+        })
+
+    today = days[0] if days else {}
     return {
         'temperature': cur.get('temperature_2m'),
         'feels_like': cur.get('apparent_temperature'),
         'wind': cur.get('wind_speed_10m'),
+        'wind_direction': cur.get('wind_direction_10m'),
+        'gusts': cur.get('wind_gusts_10m'),
+        'humidity': cur.get('relative_humidity_2m'),
+        'pressure': cur.get('pressure_msl'),
+        'cloud_cover': cur.get('cloud_cover'),
+        'precipitation': cur.get('precipitation'),
+        'uv': cur.get('uv_index'),
         'code': code,
         'words': words,
         'kind': kind,
         'day': bool(cur.get('is_day', 1)),
-        'high': first('temperature_2m_max'),
-        'low': first('temperature_2m_min'),
-        'rain_chance': first('precipitation_probability_max'),
-        'sunrise': first('sunrise'),
-        'sunset': first('sunset'),
+        'high': today.get('high'),
+        'low': today.get('low'),
+        'rain_chance': today.get('rain_chance'),
+        'sunrise': today.get('sunrise'),
+        'sunset': today.get('sunset'),
         'time': cur.get('time'),
+        'timezone': data.get('timezone') or '',
+        'units': {
+            'wind': 'mph' if f else 'km/h',
+            'precipitation': 'in' if f else 'mm',
+        },
+        'hours': hours,
+        'days': days,
     }
 
 
