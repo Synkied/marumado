@@ -13,6 +13,7 @@ const PATHS: Record<string, string> = {
   back: 'M20 12H5 M10.5 6.5 5 12l5.5 5.5',
   close: 'M6 6l12 12 M18 6 6 18',
   plus: 'M12 5v14 M5 12h14',
+  minus: 'M5 12h14',
   refresh: 'M20 11a8 8 0 0 0-14.3-4.9L4 8 M4 4v4h4 M4 13a8 8 0 0 0 14.3 4.9L20 16 M20 20v-4h-4',
   pin: 'M9 3h6l-1 6 3 3H7l3-3Z M12 12v9',
   edit: 'M4 20h4L19 9l-4-4L4 16Z M13.5 6.5l4 4',

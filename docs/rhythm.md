@@ -87,8 +87,15 @@ already holding Marumado's address and token) samples it every 10 s and posts on
 - **Home**: your ribbon above the agents' ribbons, on the same axis (last hour), coloured by state, then category.
 - **Rhythm module** (`#/m/rhythm`): today's timeline per minute (state, app, category, project, call), the day's
   figures, a day picker; below it, the weeks' heatmap with day bounds and late nights. Follows DESIGN.md.
-- **Editing**: drag over the timeline to pick a span, then *Remove*, *Add activity* (label, category, project) or
-  *Relabel*. Edits are marked on the ribbon, listed under the day, and undone from there (or with the page's Undo
+- **Timeline**: lanes (you, calls, listening, agents, edits) on one time axis, ticks at round times for the zoom.
+  Day / 4 h / 1 h keys, − and +, Ctrl + scroll (a pinch) to zoom at the pointer, Shift + scroll or a sideways swipe
+  to move, dragging the hour axis or the overview strip (shown once zoomed), and on the focused timeline ← → + − 0.
+  Hovering says what the minute was (the block's span, app, project, call, track, agents). Today ends half an hour
+  past now, not at midnight.
+- **Editing**: click a block (or a gap) to pick it, or drag over the timeline, or type the times. The picked span
+  shows what it holds (time here, idle, locked, not recorded, agents; doing, apps, projects, calls, played), *Zoom to
+  it*, then *Relabel*, *Add an activity* (the only choice over a gap) or *Remove*, each explained, with a sentence of
+  what the edit will do by its key. Edits are marked on the ribbon, listed under the day, and undone from there (or with the page's Undo
   note, as archiving works). Rules editor: app/title pattern → category/project, with a preview of what it matches
   today.
 

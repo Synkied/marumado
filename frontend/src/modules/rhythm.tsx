@@ -1,4 +1,5 @@
-import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
+import { Icon } from '../components/Icon'
 import { api } from '../lib/api'
 import { TIME_ZONE, useHub } from '../lib/hub'
 import { Secret, useStreaming } from '../lib/streaming'
@@ -253,8 +254,7 @@ function DayView({ settings }: { settings: Settings }) {
 
       {editable ? (
         <>
-          <Timeline d={d} sel={sel} onSelect={setSel} />
-          <EditBar d={d} sel={sel} setSel={setSel} settings={settings} names={names} onDone={poll.refresh} />
+          <Timeline key={d.day} d={d} sel={sel} onSelect={setSel} names={names} settings={settings} onDone={poll.refresh} />
         </>
       ) : (
         <p className="notice">This day is older than 30 days: it is kept by the hour, so there is no timeline to show or edit.</p>
@@ -335,108 +335,370 @@ function Breakdown({ title, rows, secret }: { title: string; rows: [string, numb
 
 // ---------------------------------------------------------------- the timeline
 
-// Geometry, in the SVG's own units: a slot per minute.
-const H_PRESENT = 26
-const Y_CALL = 30
-const Y_MUSIC = 35
-const Y_AGENTS = 40
-const H_ALL = 45
+/** A run of consecutive minutes that read the same: [a, b) in ms, and its first item. */
+type Run<T> = { a: number; b: number; m: T }
+type AgentMinute = { t: number; working: number; waiting: number }
+type View = [number, number]
 
-/** The day on ruled paper, a slot per minute: present minutes stand full height in their category's colour, idle
-    ones low and pale, locked ones as a thin rule; calls under them, then what played, then the agents (working,
-    waiting on you).
-    Drag across it to pick a span to edit. */
-function Timeline({ d, sel, onSelect }: { d: DayData; sel: [number, number] | null; onSelect: (s: [number, number] | null) => void }) {
-  const slots = Math.max(1, Math.round((d.end - d.start) / MIN))
-  const box = useRef<HTMLDivElement>(null)
-  const drag = useRef<number | null>(null)
+/** Home's strip, in its SVG's own units: a slot per minute, present minutes this tall. */
+const H_PRESENT = 26
+/** The narrowest window the timeline zooms to. */
+const SPAN_MIN = 20 * MIN
+/** Tick steps, in minutes: the first that leaves room for its label. */
+const STEPS = [5, 10, 15, 30, 60, 120, 180, 360]
+const ZOOMS: [number | null, string][] = [
+  [null, 'Day'],
+  [4 * 60, '4 h'],
+  [60, '1 h'],
+]
+
+// Geometry, in pixels.
+const LANE_YOU = 56
+const LANE = 12
+const LANE_GAP = 6
+const AXIS = 22
+const PAD = 6
+
+function runs<T extends { t: number }>(items: T[], key: (m: T) => string | null): Run<T>[] {
+  const out: Run<T>[] = []
+  let cur: Run<T> | null = null
+  let k: string | null = null
+  for (const m of items) {
+    const mk = key(m)
+    if (mk === null) {
+      cur = null
+      continue
+    }
+    if (cur && mk === k && m.t === cur.b) cur.b += MIN
+    else {
+      cur = { a: m.t, b: m.t + MIN, m }
+      k = mk
+      out.push(cur)
+    }
+  }
+  return out
+}
+
+const runAt = <T,>(rs: Run<T>[], t: number) => rs.find((r) => r.a <= t && t < r.b) ?? null
+const presence = (m: Minute) => (m.state === 'locked' ? 'locked' : m.state === 'idle' && !m.call ? 'idle' : `here|${m.category}|${m.app}|${m.project}|${m.call}`)
+const stateWord = (m: Minute) => (m.state === 'locked' ? 'Locked or asleep' : m.state === 'idle' && !m.call ? 'Idle' : (CATEGORY_WORDS[m.category] ?? (m.category || 'Other')))
+const stateClass = (m: Minute) => (m.state === 'locked' ? 'rh-locked' : m.state === 'idle' && !m.call ? 'rh-idle' : `rh-cat--${m.category || 'other'}`)
+const span = (a: number, b: number) => `${clock(a)} – ${clock(b)}`
+const minutes = (a: number, b: number) => Math.round((b - a) / MIN)
+
+/** The day's minutes, merged into runs per lane. */
+function useLanes(d: DayData) {
+  return useMemo(() => {
+    const ms = [...d.minutes].sort((p, q) => p.t - q.t)
+    const agents: AgentMinute[] = (d.agents ?? []).map(([t, working, waiting]) => ({ t, working, waiting }))
+    return {
+      ms,
+      you: runs(ms, presence),
+      calls: runs(ms, (m) => m.call || null),
+      music: runs(ms, (m) => (m.music ? `${m.music}|${m.track}|${m.artist}` : null)),
+      agents: runs(agents, (a) => (a.waiting ? `w${a.waiting}|${a.working}` : a.working ? `k${a.working}` : null)),
+      edits: runs(ms, (m) => (m.edit !== null ? String(m.edit) : null)),
+    }
+  }, [d])
+}
+
+/** The element's width in pixels, kept up to date. */
+function useWidth<E extends HTMLElement>(): [RefObject<E | null>, number] {
+  const ref = useRef<E>(null)
+  const [w, setW] = useState(0)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const ro = new ResizeObserver(([e]) => setW(Math.round(e.contentRect.width)))
+    ro.observe(el)
+    setW(Math.round(el.getBoundingClientRect().width))
+    return () => ro.disconnect()
+  }, [])
+  return [ref, w]
+}
+
+/** Ticks at round local times across [a, b], at a step that leaves `px` between them. */
+function ticks(a: number, b: number, width: number, px = 72): { t: number; major: boolean }[] {
+  const perMin = width / ((b - a) / MIN)
+  const step = STEPS.find((s) => s * perMin >= px) ?? STEPS[STEPS.length - 1]
+  const t = new Date(a)
+  t.setSeconds(0, 0)
+  const from = t.getHours() * 60 + t.getMinutes()
+  t.setHours(0, Math.ceil(from / step) * step, 0, 0)
+  const out: { t: number; major: boolean }[] = []
+  for (let x = t.getTime(); x <= b; x += step * MIN) out.push({ t: x, major: new Date(x).getMinutes() === 0 })
+  return out
+}
+
+/** The day on ruled paper, lane by lane: you (present minutes full height in their category's colour, idle ones low
+    and pale, locked ones as a thin rule), your calls, what played, the agents (working, waiting on you), your edits.
+    Click a block to pick it, drag to pick a span; Ctrl + scroll (or pinch) zooms, Shift + scroll pans, as do the
+    keys and the overview under it. */
+function Timeline({
+  d,
+  sel,
+  onSelect,
+  names,
+  settings,
+  onDone,
+}: {
+  d: DayData
+  sel: [number, number] | null
+  onSelect: (s: [number, number] | null) => void
+  names: Map<number, string>
+  settings: Settings
+  onDone: () => Promise<void>
+}) {
+  const lanes = useLanes(d)
+  const [paper, w] = useWidth<HTMLDivElement>()
   const { on: streaming } = useStreaming()
   const now = Date.now()
+  // Today ends a little past now, not at midnight: the empty evening would take half the paper.
+  const end = d.day === d.today ? Math.min(d.end, Math.max(lanes.ms.at(-1)?.t ?? d.start, now) + 30 * MIN) : d.end
+  const full: View = [d.start, end]
 
-  const at = (clientX: number) => {
-    const r = box.current!.getBoundingClientRect()
-    const i = Math.floor(((clientX - r.left) / r.width) * slots)
-    return d.start + Math.max(0, Math.min(slots - 1, i)) * MIN
+  // The window shown; null follows the whole day (and today's growing end).
+  const [zoom, setZoom] = useState<View | null>(null)
+  const fullRef = useRef(full)
+  fullRef.current = full
+  const fit = (a: number, b: number): View | null => {
+    const [s, e] = fullRef.current
+    const len = Math.max(SPAN_MIN, b - a)
+    if (len >= e - s) return null
+    const na = Math.min(Math.max(a, s), e - len)
+    return [na, na + len]
   }
+  const view: View = zoom ?? full
+  const [v0, v1] = view
+  const len = v1 - v0
+  const zoomBy = (factor: number, at = 0.5) =>
+    setZoom((z) => {
+      const [a, b] = z ?? fullRef.current
+      const anchor = a + at * (b - a)
+      const nl = (b - a) * factor
+      return fit(anchor - at * nl, anchor + (1 - at) * nl)
+    })
+  const panBy = (dt: number) =>
+    setZoom((z) => {
+      if (!z) return z
+      return fit(z[0] + dt, z[1] + dt)
+    })
+  const zoomTo = (mins: number | null) => {
+    if (mins === null) return setZoom(null)
+    const c = sel ? (sel[0] + sel[1]) / 2 : (v0 + v1) / 2
+    setZoom(fit(c - (mins * MIN) / 2, c + (mins * MIN) / 2))
+  }
+  const zoomOn = (a: number, b: number) => {
+    const pad = Math.max(5 * MIN, (b - a) * 0.15)
+    setZoom(fit(a - pad, b + pad))
+  }
+
+  // Lanes, top to bottom: the ones with nothing in them all day are left out (but never yours or the agents').
+  const rows = [
+    { id: 'you', label: 'You', h: LANE_YOU },
+    { id: 'calls', label: 'Calls', h: LANE, show: lanes.calls.length > 0 },
+    { id: 'music', label: 'Listening', h: LANE, show: lanes.music.length > 0 },
+    { id: 'agents', label: 'Agents', h: LANE },
+    { id: 'edits', label: 'Edits', h: 6, show: lanes.edits.length > 0 },
+  ].filter((r) => r.show !== false)
+  const y: Record<string, number> = {}
+  let top = PAD
+  for (const r of rows) {
+    y[r.id] = top
+    top += r.h + LANE_GAP
+  }
+  const bottom = top - LANE_GAP + PAD
+  const H = bottom + AXIS
+
+  const x = (t: number) => ((t - v0) / len) * w
+  const tAt = (clientX: number) => {
+    const r = paper.current!.getBoundingClientRect()
+    const t = v0 + ((clientX - r.left) / r.width) * len
+    return Math.max(d.start, Math.min(end - MIN, Math.floor(t / MIN) * MIN))
+  }
+  const visible = <T,>(rs: Run<T>[]) => rs.filter((r) => r.b > v0 && r.a < v1)
+  const rect = (a: number, b: number) => {
+    const x0 = Math.max(0, x(a))
+    const x1 = Math.min(w, x(b))
+    return { x: x0, width: Math.max(1, x1 - x0) }
+  }
+
+  // Pointer: a click picks the block under it, a drag picks a span; a drag on the hour axis (or with the middle
+  // button) moves the window.
+  const [hover, setHover] = useState<number | null>(null)
+  const gesture = useRef<{ x0: number; t0: number; kind: 'pick' | 'pan'; moved: boolean; view: View } | null>(null)
   const down = (e: ReactPointerEvent) => {
-    if (e.button !== 0) return
-    box.current!.setPointerCapture(e.pointerId)
-    drag.current = at(e.clientX)
-    onSelect([drag.current, drag.current + MIN])
+    if (e.button !== 0 && e.button !== 1) return
+    const r = paper.current!.getBoundingClientRect()
+    const onAxis = e.clientY - r.top > bottom
+    paper.current!.setPointerCapture(e.pointerId)
+    gesture.current = { x0: e.clientX, t0: tAt(e.clientX), kind: e.button === 1 || (onAxis && zoom) ? 'pan' : 'pick', moved: false, view }
+    if (e.button === 1) e.preventDefault()
   }
   const move = (e: ReactPointerEvent) => {
-    if (drag.current === null) return
-    const t = at(e.clientX)
-    onSelect([Math.min(drag.current, t), Math.max(drag.current, t) + MIN])
+    const g = gesture.current
+    if (!g) {
+      if (e.pointerType === 'mouse') setHover(tAt(e.clientX))
+      return
+    }
+    if (!g.moved && Math.abs(e.clientX - g.x0) < 4) return
+    g.moved = true
+    setHover(null)
+    if (g.kind === 'pan') {
+      const dt = ((g.x0 - e.clientX) / w) * (g.view[1] - g.view[0])
+      setZoom(fit(g.view[0] + dt, g.view[1] + dt))
+    } else {
+      const t = tAt(e.clientX)
+      onSelect([Math.min(g.t0, t), Math.max(g.t0, t) + MIN])
+    }
   }
-  const up = () => {
-    drag.current = null
+  const up = (e: ReactPointerEvent) => {
+    const g = gesture.current
+    gesture.current = null
+    if (!g || g.moved || g.kind === 'pan') return
+    const t = g.t0
+    const r = runAt(lanes.you, t)
+    let pick: [number, number]
+    if (r) pick = [r.a, r.b]
+    else {
+      // Not recorded here: the whole gap, so an activity away from the PC can be added in one go.
+      const before = lanes.you.filter((q) => q.b <= t).pop()
+      const after = lanes.you.find((q) => q.a > t)
+      pick = [before ? before.b : d.start, after ? after.a : Math.min(end, Math.ceil(now / MIN) * MIN)]
+    }
+    onSelect(sel && sel[0] === pick[0] && sel[1] === pick[1] ? null : pick)
+    if (e.pointerType === 'mouse') setHover(t)
   }
 
-  // Hour rules at each local hour.
-  const hours: number[] = []
-  const first = new Date(d.start)
-  first.setMinutes(0, 0, 0)
-  for (let t = first.getTime() + 3_600_000; t < d.end; t += 3_600_000) hours.push(t)
-  const x = (t: number) => (t - d.start) / MIN
-  const edited = new Set(d.minutes.filter((m) => m.edit !== null).map((m) => m.t))
+  // Ctrl + wheel (a trackpad's pinch) zooms at the pointer; Shift + wheel or a sideways swipe pans. A plain wheel
+  // still scrolls the page.
+  const wheel = useRef<(e: WheelEvent) => void>(() => {})
+  wheel.current = (e: WheelEvent) => {
+    const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY)
+    if (!(e.ctrlKey || e.metaKey) && !e.shiftKey && !sideways) return
+    e.preventDefault()
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1
+    const r = paper.current!.getBoundingClientRect()
+    if (e.ctrlKey || e.metaKey) zoomBy(Math.exp(e.deltaY * unit * 0.004), (e.clientX - r.left) / r.width)
+    else panBy((((sideways ? e.deltaX : e.deltaY) * unit) / w) * len)
+  }
+  useEffect(() => {
+    const el = paper.current
+    if (!el) return
+    const on = (e: WheelEvent) => wheel.current(e)
+    el.addEventListener('wheel', on, { passive: false })
+    return () => el.removeEventListener('wheel', on)
+  }, [paper])
+
+  const key = (e: ReactKeyboardEvent) => {
+    const k = e.key
+    if (k === 'ArrowLeft' || k === 'ArrowRight') panBy((k === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? len : len / 4))
+    else if (k === '+' || k === '=') zoomBy(0.5)
+    else if (k === '-' || k === '_') zoomBy(2)
+    else if (k === '0') setZoom(null)
+    else if (k === 'Escape' && sel) onSelect(null)
+    else return
+    e.preventDefault()
+  }
+
+  const marks = w ? ticks(v0, v1, w) : []
+  const hot = hover !== null ? runAt(lanes.you, hover) : null
+  const tipAt = hover !== null ? x(hover + MIN / 2) : 0
+  const zoomed = zoom !== null
+  const pressed = (mins: number | null) => (mins === null ? !zoomed : zoomed && Math.abs(len - mins * MIN) < MIN)
 
   return (
     <div className="rh-timeline">
-      <div
-        ref={box}
-        className="rh-timeline__paper"
-        onPointerDown={down}
-        onPointerMove={move}
-        onPointerUp={up}
-        onPointerCancel={up}
-        role="img"
-        aria-label={`The day minute by minute, from ${clock(d.start)} to ${clock(d.end)}. Drag across it to pick a span to edit.`}
-      >
-        <svg viewBox={`0 0 ${slots} ${H_ALL}`} preserveAspectRatio="none" shapeRendering="crispEdges">
-          {hours.map((t) => (
-            <path key={t} className="rh-rule" d={`M${x(t)} 0V${H_ALL}`} />
-          ))}
-          {d.minutes.map((m) => {
-            const i = x(m.t)
-            if (m.state === 'locked') return <rect key={m.t} className="rh-locked" x={i} y={H_PRESENT - 1.5} width={1} height={1.5} />
-            if (m.state === 'idle' && !m.call) return <rect key={m.t} className="rh-idle" x={i} y={H_PRESENT - 7} width={1} height={7} />
-            return <rect key={m.t} className={`rh-cat--${m.category || 'other'}`} x={i} y={0} width={1} height={H_PRESENT} />
-          })}
-          {d.minutes
-            .filter((m) => m.call)
-            .map((m) => (
-              <rect key={`c${m.t}`} className="rh-call" x={x(m.t)} y={Y_CALL - 2} width={1} height={4} />
+      <div className="rh-tl__bar">
+        <p className="rh-tl__range">
+          <span>{span(v0, v1)}</span>
+          <span className="rh-tl__len">{hm(minutes(v0, v1))}</span>
+        </p>
+        <div className="rh-tl__zoom">
+          <div className="seg" role="group" aria-label="Zoom">
+            {ZOOMS.map(([mins, label]) => (
+              <button key={label} type="button" className="seg__btn" aria-pressed={pressed(mins)} onClick={() => zoomTo(mins)}>
+                {label}
+              </button>
             ))}
-          {d.minutes
-            .filter((m) => m.music)
-            .map((m) => (
-              <rect key={`m${m.t}`} className="rh-music" x={x(m.t)} y={Y_MUSIC - 1.5} width={1} height={3} />
-            ))}
-          {(d.agents ?? []).map(([t, working, waiting]) => (
-            <rect key={`a${t}`} className={waiting ? 'rh-waiting' : working ? 'rh-working' : 'rh-none'} x={x(t)} y={Y_AGENTS - 2} width={1} height={4} />
-          ))}
-          {[...edited].map((t) => (
-            <rect key={`e${t}`} className="rh-edited" x={x(t)} y={H_ALL - 1.2} width={1} height={1.2} />
-          ))}
-          {now > d.start && now < d.end && <path className="rh-now" d={`M${x(now)} 0V${H_ALL}`} />}
-          {sel && <rect className="rh-sel" x={x(sel[0])} y={0} width={(sel[1] - sel[0]) / MIN} height={H_ALL} />}
-        </svg>
+          </div>
+          <button type="button" className="tool" onClick={() => zoomBy(2)} disabled={!zoomed} title="Zoom out (−)">
+            <Icon name="minus" size={18} />
+            <span className="sr-only">Zoom out</span>
+          </button>
+          <button type="button" className="tool" onClick={() => zoomBy(0.5)} disabled={len <= SPAN_MIN} title="Zoom in (+)">
+            <Icon name="plus" size={18} />
+            <span className="sr-only">Zoom in</span>
+          </button>
+        </div>
       </div>
-      <div className="rh-timeline__hours" aria-hidden="true">
-        {hours
-          .filter((t) => new Date(t).getHours() % 3 === 0)
-          .map((t) => (
-            <span key={t} style={{ left: `${(x(t) / slots) * 100}%` }}>
-              {new Date(t).getHours()}h
+
+      <div className="rh-tl__body">
+        <div className="rh-tl__labels" aria-hidden="true" style={{ height: H }}>
+          {rows.map((r) => (
+            <span key={r.id} style={{ top: y[r.id], height: r.h }}>
+              {r.label}
             </span>
           ))}
+        </div>
+        <div
+          ref={paper}
+          className={`rh-tl__paper${zoomed ? ' is-zoomed' : ''}`}
+          style={{ height: H }}
+          tabIndex={0}
+          role="group"
+          aria-label={`The day minute by minute, showing ${span(v0, v1)}. Click a block or drag across to pick a span; arrow keys move, plus and minus zoom, 0 shows the whole day.`}
+          onPointerDown={down}
+          onPointerMove={move}
+          onPointerUp={up}
+          onPointerCancel={() => (gesture.current = null)}
+          onPointerLeave={() => setHover(null)}
+          onKeyDown={key}
+        >
+          {w > 0 && (
+            <svg width={w} height={H} shapeRendering="crispEdges">
+              {marks.map((m) => (
+                <path key={m.t} className={m.major ? 'rh-rule' : 'rh-rule rh-rule--minor'} d={`M${Math.round(x(m.t)) + 0.5} 0V${bottom}`} />
+              ))}
+              <path className="rh-axis" d={`M0 ${bottom + 0.5}H${w}`} />
+
+              {visible(lanes.you).map((r) => {
+                const at = rect(r.a, r.b)
+                const cls = stateClass(r.m)
+                const h = r.m.state === 'locked' ? 3 : cls === 'rh-idle' ? 16 : LANE_YOU
+                return <rect key={r.a} className={cls} {...at} y={y.you + LANE_YOU - h} height={h} />
+              })}
+              {y.calls !== undefined && visible(lanes.calls).map((r) => <rect key={r.a} className="rh-call" {...rect(r.a, r.b)} y={y.calls} height={LANE} />)}
+              {y.music !== undefined && visible(lanes.music).map((r) => <rect key={r.a} className="rh-music" {...rect(r.a, r.b)} y={y.music} height={LANE} />)}
+              {visible(lanes.agents).map((r) => (
+                <rect key={r.a} className={r.m.waiting ? 'rh-waiting' : 'rh-working'} {...rect(r.a, r.b)} y={y.agents} height={LANE} />
+              ))}
+              {y.edits !== undefined && visible(lanes.edits).map((r) => <rect key={r.a} className="rh-edited" {...rect(r.a, r.b)} y={y.edits} height={6} />)}
+
+              {now > v0 && now < v1 && <path className="rh-now" d={`M${Math.round(x(now)) + 0.5} 0V${bottom}`} />}
+              {sel && sel[1] > v0 && sel[0] < v1 && <rect className="rh-sel" {...rect(sel[0], sel[1])} y={0.5} height={bottom - 1} />}
+              {hot && <rect className="rh-hot" {...rect(hot.a, hot.b)} y={y.you + 0.5} height={LANE_YOU - 1} />}
+              {hover !== null && <path className="rh-hover" d={`M${Math.round(tipAt) + 0.5} 0V${bottom}`} />}
+
+              {marks.map((m) => (
+                <text key={m.t} className="rh-tick" x={x(m.t)} y={bottom + 15} textAnchor="middle">
+                  {clock(m.t)}
+                </text>
+              ))}
+            </svg>
+          )}
+          {hover !== null && <Tip d={d} t={hover} lanes={lanes} names={names} x={tipAt} w={w} />}
+        </div>
       </div>
+
+      {zoomed && w > 0 && <Overview d={d} end={end} lanes={lanes} view={view} w={w} onMove={(a) => setZoom(fit(a, a + len))} />}
+
+      <div className="rh-tl__foot">
       <div className="rh-legend">
-        {Object.entries(CATEGORY_WORDS).map(([k, w]) => (
+        {Object.entries(CATEGORY_WORDS).map(([k, word]) => (
           <span key={k}>
             <i className={`rh-key rh-cat--${k}`} />
-            {w}
+            {word}
           </span>
         ))}
         <span>
@@ -447,7 +709,7 @@ function Timeline({ d, sel, onSelect }: { d: DayData; sel: [number, number] | nu
           <i className="rh-key rh-call" />
           In a call
         </span>
-        {d.minutes.some((m) => m.music) && (
+        {lanes.music.length > 0 && (
           <span>
             <i className="rh-key rh-music" />
             Listening
@@ -461,17 +723,130 @@ function Timeline({ d, sel, onSelect }: { d: DayData; sel: [number, number] | nu
           <i className="rh-key rh-waiting" />
           Agents waiting on you
         </span>
-        <span>
-          <i className="rh-key rh-edited" />
-          Edited
-        </span>
       </div>
-      {streaming && <p className="rh-timeline__note">Streaming: app and project names are hidden.</p>}
+      <p className="rh-tl__hint">
+        {navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches
+          ? 'Zoom with the keys above'
+          : 'Ctrl + scroll to zoom, Shift + scroll to move; on the focused timeline, ← → move and + − zoom'}
+        {zoomed ? ', or drag the overview.' : '.'}
+        {streaming && ' Streaming: app and project names are hidden.'}
+      </p>
+      </div>
+
+      <SpanPanel
+        d={d}
+        sel={sel}
+        lanes={lanes}
+        names={names}
+        settings={settings}
+        onSelect={onSelect}
+        onZoom={() => sel && zoomOn(sel[0], sel[1])}
+        onDone={onDone}
+      />
     </div>
   )
 }
 
-// ---------------------------------------------------------------- editing
+type Lanes = ReturnType<typeof useLanes>
+
+/** What the minute under the pointer was. */
+function Tip({ d, t, lanes, names, x, w }: { d: DayData; t: number; lanes: Lanes; names: Map<number, string>; x: number; w: number }) {
+  const you = runAt(lanes.you, t)
+  const m = lanes.ms.find((q) => q.t === t)
+  const ag = (d.agents ?? []).find(([at]) => at === t)
+  const music = m?.music ? runAt(lanes.music, t) : null
+  const call = m?.call ? runAt(lanes.calls, t) : null
+  const side = x < w * 0.3 ? 'start' : x > w * 0.7 ? 'end' : 'mid'
+  return (
+    <div className={`rh-tip rh-tip--${side}`} style={{ left: x }} aria-hidden="true">
+      <p className="rh-tip__time">{clock(t)}</p>
+      {you && m ? (
+        <>
+          <p className="rh-tip__what">
+            <i className={`rh-key ${stateClass(m)}`} />
+            {stateWord(m)}
+            <span className="rh-tip__len">
+              {span(you.a, you.b)} · {hm(minutes(you.a, you.b))}
+            </span>
+          </p>
+          {(m.app || m.project !== null) && (
+            <p className="rh-tip__sub">
+              <Secret>{[m.app, m.project !== null && (names.get(m.project) ?? `Project ${m.project}`)].filter(Boolean).join(' · ')}</Secret>
+            </p>
+          )}
+          {m.edit !== null && <p className="rh-tip__sub">Edited by you</p>}
+        </>
+      ) : (
+        <p className="rh-tip__what">Not recorded</p>
+      )}
+      {call && (
+        <p className="rh-tip__line">
+          <i className="rh-key rh-call" />
+          In a call on {m!.call} · {hm(minutes(call.a, call.b))}
+        </p>
+      )}
+      {music && (
+        <p className="rh-tip__line">
+          <i className="rh-key rh-music" />
+          <Secret>{[m!.track, m!.artist].filter(Boolean).join(' — ') || m!.music}</Secret>
+        </p>
+      )}
+      {ag && (ag[1] > 0 || ag[2] > 0) && (
+        <p className="rh-tip__line">
+          <i className={`rh-key ${ag[2] ? 'rh-waiting' : 'rh-working'}`} />
+          {[ag[1] && `${ag[1]} agent${ag[1] > 1 ? 's' : ''} working`, ag[2] && `${ag[2]} waiting on you`].filter(Boolean).join(' · ')}
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** The whole day in a strip under a zoomed timeline, the window shown on it: drag it, or click to move it there. */
+function Overview({ d, end, lanes, view, w, onMove }: { d: DayData; end: number; lanes: Lanes; view: View; w: number; onMove: (a: number) => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  const grab = useRef<number | null>(null)
+  const len = end - d.start
+  const x = (t: number) => ((t - d.start) / len) * w
+  const tAt = (clientX: number) => d.start + ((clientX - box.current!.getBoundingClientRect().left) / w) * len
+  const width = view[1] - view[0]
+  const down = (e: ReactPointerEvent) => {
+    if (e.button !== 0) return
+    box.current!.setPointerCapture(e.pointerId)
+    const t = tAt(e.clientX)
+    grab.current = t >= view[0] && t <= view[1] ? t - view[0] : width / 2
+    onMove(t - grab.current)
+  }
+  const move = (e: ReactPointerEvent) => {
+    if (grab.current !== null) onMove(tAt(e.clientX) - grab.current)
+  }
+  const H = 22
+  return (
+    <div
+      ref={box}
+      className="rh-tl__overview"
+      onPointerDown={down}
+      onPointerMove={move}
+      onPointerUp={() => (grab.current = null)}
+      onPointerCancel={() => (grab.current = null)}
+      aria-hidden="true"
+    >
+      <svg width={w} height={H} shapeRendering="crispEdges">
+        {lanes.you
+          .filter((r) => r.m.state !== 'locked')
+          .map((r) => {
+            const idle = r.m.state === 'idle' && !r.m.call
+            return (
+              <rect key={r.a} className={stateClass(r.m)} x={x(r.a)} width={Math.max(1, x(r.b) - x(r.a))} y={idle ? H - 6 : 3} height={idle ? 3 : H - 6} />
+            )
+          })}
+        <rect className="rh-window" x={x(view[0]) + 0.5} y={0.5} width={Math.max(4, x(view[1]) - x(view[0]) - 1)} height={H - 1} rx={4} />
+      </svg>
+    </div>
+  )
+}
+
+const largest = (r: Map<string, number>, n = 6) => [...r].sort((a, b) => b[1] - a[1]).slice(0, n)
+const add = (r: Map<string, number>, k: string, by = 1) => r.set(k, (r.get(k) ?? 0) + by)
 
 /** "HH:MM" on the page's day, as epoch ms: a time before the day's start is the next morning (a late night). */
 function timeOn(d: DayData, value: string): number | null {
@@ -486,52 +861,202 @@ const hhmm = (ms: number) => {
   return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`
 }
 
-function EditBar({
-  d,
-  sel,
-  setSel,
-  settings,
-  names,
-  onDone,
-}: {
-  d: DayData
-  sel: [number, number] | null
-  setSel: (s: [number, number] | null) => void
-  settings: Settings
-  names: Map<number, string>
-  onDone: () => Promise<void>
-}) {
-  const [kind, setKind] = useState<EditKind>('relabel')
-  const [label, setLabel] = useState('')
-  const [category, setCategory] = useState('')
-  const [project, setProject] = useState('')
-  const [call, setCall] = useState('')
-  const [busy, setBusy] = useState(false)
+/** From and To, typed: the other end follows so the span stays a span. */
+function SpanTimes({ d, sel, onSelect }: { d: DayData; sel: [number, number] | null; onSelect: (s: [number, number] | null) => void }) {
   const [from, to] = sel ?? [null, null]
-
-  const setTime = (which: 0 | 1, value: string) => {
+  const set = (which: 0 | 1, value: string) => {
     const t = timeOn(d, value)
     if (t === null) return
     const a = which === 0 ? t : (from ?? t - 30 * MIN)
     const b = which === 1 ? t : (to ?? t + 30 * MIN)
-    setSel([Math.min(a, b), Math.max(a, b)])
+    if (a !== b) onSelect([Math.min(a, b), Math.max(a, b)])
   }
+  return (
+    <div className="rh-times">
+      <label>
+        <span className="sr-only">From</span>
+        <input type="time" value={from !== null ? hhmm(from) : ''} onChange={(e) => set(0, e.target.value)} aria-label="From" />
+      </label>
+      <span aria-hidden="true">–</span>
+      <label>
+        <span className="sr-only">To</span>
+        <input type="time" value={to !== null ? hhmm(to) : ''} onChange={(e) => set(1, e.target.value)} aria-label="To" />
+      </label>
+    </div>
+  )
+}
+
+/** The picked span: what it holds (how much of it you were here, doing what, with whom, to what), then how to change
+    it. With nothing picked, how to pick one. */
+function SpanPanel({
+  d,
+  sel,
+  lanes,
+  names,
+  settings,
+  onSelect,
+  onZoom,
+  onDone,
+}: {
+  d: DayData
+  sel: [number, number] | null
+  lanes: Lanes
+  names: Map<number, string>
+  settings: Settings
+  onSelect: (s: [number, number] | null) => void
+  onZoom: () => void
+  onDone: () => Promise<void>
+}) {
+  if (!sel)
+    return (
+      <section className="rh-span rh-span--empty" aria-label="Pick a span">
+        <p>
+          <strong>Pick a span to see what's in it</strong>, then relabel it, remove it, or add an activity the PC missed. Click a block on the timeline,
+          drag across it, or type the times.
+        </p>
+        <SpanTimes d={d} sel={sel} onSelect={onSelect} />
+      </section>
+    )
+
+  const [a, b] = sel
+  const inside = lanes.ms.filter((m) => m.t >= a && m.t < b)
+  const total = minutes(a, b)
+  const cats = new Map<string, number>()
+  const apps = new Map<string, number>()
+  const projects = new Map<string, number>()
+  const calls = new Map<string, number>()
+  const tracks = new Map<string, number>()
+  let present = 0
+  let idle = 0
+  let locked = 0
+  for (const m of inside) {
+    if (m.call) add(calls, m.call)
+    if (m.music) add(tracks, [m.track, m.artist].filter(Boolean).join(' — ') || m.music)
+    if (m.state === 'locked') locked++
+    else if (m.state === 'idle' && !m.call) idle++
+    else {
+      present++
+      add(cats, m.category || 'other')
+      if (m.app) add(apps, m.app)
+      if (m.project !== null) add(projects, names.get(m.project) ?? `Project ${m.project}`)
+    }
+  }
+  let waiting = 0
+  let working = 0
+  for (const [t, wk, wt] of d.agents ?? []) {
+    if (t < a || t >= b) continue
+    if (wt) waiting++
+    else if (wk) working++
+  }
+  const missing = total - inside.length
+  const edits = d.edits.filter((e) => e.start < b && e.end > a).length
+  const figures = (
+    [
+      ['At the PC', present, true],
+      ['Idle', idle],
+      ['Locked', locked],
+      ['Not recorded', missing],
+      ['Agents waited on you', waiting],
+      ['Agents worked', working],
+    ] as [string, number, boolean?][]
+  ).filter(([, n, always]) => always || n > 0)
+
+  return (
+    <section className="rh-span" aria-label="The picked span">
+      <header className="rh-span__head">
+        <SpanTimes d={d} sel={sel} onSelect={onSelect} />
+        <span className="rh-span__len">{hm(total)}</span>
+        <span className="rh-span__keys">
+          <button type="button" className="chip" onClick={onZoom}>
+            Zoom to it
+          </button>
+          <button type="button" className="chip" onClick={() => onSelect(null)}>
+            Clear
+          </button>
+        </span>
+      </header>
+
+      <dl className="rh-span__figures">
+        {figures.map(([k, n]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{hm(n)}</dd>
+          </div>
+        ))}
+        {edits > 0 && (
+          <div>
+            <dt>Your edits</dt>
+            <dd>{edits}</dd>
+          </div>
+        )}
+      </dl>
+
+      {inside.length > 0 && (
+        <div className="rh-span__cols">
+          <Breakdown title="Doing" rows={largest(cats).map(([k, n]) => [CATEGORY_WORDS[k] ?? k, n, `rh-cat--${k}`])} />
+          <Breakdown title="Apps" rows={largest(apps).map(([k, n]) => [k, n])} secret />
+          <Breakdown title="Projects" rows={largest(projects).map(([k, n]) => [k, n])} secret />
+          <Breakdown title="Calls" rows={largest(calls).map(([k, n]) => [k, n, 'rh-call'])} />
+          <Breakdown title="Played" rows={largest(tracks).map(([k, n]) => [k, n, 'rh-music'])} secret />
+        </div>
+      )}
+
+      {d.kept === 'minutes' && <SpanEdit sel={sel} recorded={inside.length > 0} calls={[...calls.keys()]} settings={settings} names={names} onSelect={onSelect} onDone={onDone} />}
+    </section>
+  )
+}
+
+const KINDS: { kind: EditKind; label: string; says: string }[] = [
+  { kind: 'relabel', label: 'Relabel', says: 'Say what you were really doing. The minutes stay where they are; only what is set below changes, the rest is kept.' },
+  { kind: 'add', label: 'Add an activity', says: 'For time away from the PC or that it missed: the gym, a meeting in person, a call on the phone. It replaces what was recorded in the span.' },
+  { kind: 'remove', label: 'Remove', says: 'The span counts nowhere and shows as not recorded.' },
+]
+const OTHER_CALL = '\u0000other'
+
+/** Relabel, add an activity over, or remove the picked span. Undone from the note that follows, or from Your edits. */
+function SpanEdit({
+  sel,
+  recorded,
+  calls,
+  settings,
+  names,
+  onSelect,
+  onDone,
+}: {
+  sel: [number, number]
+  recorded: boolean
+  calls: string[]
+  settings: Settings
+  names: Map<number, string>
+  onSelect: (s: [number, number] | null) => void
+  onDone: () => Promise<void>
+}) {
+  const [picked, setKind] = useState<EditKind | null>(null)
+  // A span with nothing recorded can only take an activity.
+  const kind: EditKind = !recorded ? 'add' : (picked ?? 'relabel')
+  const [label, setLabel] = useState('')
+  const [category, setCategory] = useState('')
+  const [project, setProject] = useState('')
+  const [callPick, setCallPick] = useState('')
+  const [callTyped, setCallTyped] = useState('')
+  const [busy, setBusy] = useState(false)
+  const call = callPick === OTHER_CALL ? callTyped.trim() : callPick
+  const callOptions = [...new Set([...calls, 'Discord', 'Teams', 'Meet', 'Phone'])]
+  const relabel = kind === 'relabel'
 
   const save = async () => {
-    if (!sel) return
     setBusy(true)
     try {
       const made = await api<Edit>('rhythm/edits', {
         method: 'POST',
-        json: { kind, start: sel[0], end: sel[1], label, category, project: project ? Number(project) : null, call },
+        json: { kind, start: sel[0], end: sel[1], label: label.trim(), category, project: project ? Number(project) : null, call },
       })
-      const what = kind === 'remove' ? 'Removed' : kind === 'add' ? `Added ${label}` : 'Relabelled'
+      const what = kind === 'remove' ? 'Removed' : kind === 'add' ? `Added ${label.trim()}` : 'Relabelled'
       toast({
-        text: `${what}, ${clock(sel[0])} – ${clock(sel[1])}`,
+        text: `${what}, ${span(sel[0], sel[1])}`,
         undo: () => api(`rhythm/edits/${made.id}`, { method: 'DELETE' }).then(onDone),
       })
-      setSel(null)
-      setLabel('')
+      onSelect(null)
       await onDone()
     } catch (e) {
       toast({ text: `Couldn't save it: ${message(e)}`, tone: 'error' })
@@ -540,45 +1065,65 @@ function EditBar({
     }
   }
 
-  const ready = sel && (kind === 'remove' || (kind === 'add' && label.trim()) || (kind === 'relabel' && (label.trim() || category || project || call)))
+  // What will happen, in a sentence, so the key under it is never a guess.
+  const projectName = project ? (names.get(Number(project)) ?? 'a project') : ''
+  const changes = [
+    label.trim() && `“${label.trim()}”`,
+    category && (CATEGORY_WORDS[category] ?? category),
+    projectName && `on ${projectName}`,
+    call === 'none' ? 'not a call' : call && `a call on ${call}`,
+  ].filter(Boolean) as string[]
+  const len = hm(minutes(sel[0], sel[1]))
+  const ready = kind === 'remove' || (kind === 'add' ? !!label.trim() : changes.length > 0)
+  const summary =
+    kind === 'remove'
+      ? `${len} will count nowhere.`
+      : kind === 'add'
+        ? label.trim()
+          ? `Adds “${label.trim()}”, ${len}, as ${CATEGORY_WORDS[category || 'other'] ?? category}${projectName ? ` on ${projectName}` : ''}${call ? `, a call on ${call}` : ''}.`
+          : 'Name the activity to add it.'
+        : changes.length
+          ? `${len} will read as ${changes.join(', ')}.`
+          : 'Set at least one thing to change.'
+
   return (
     <form
-      className="rh-edit"
+      className="rh-change"
       onSubmit={(e) => {
         e.preventDefault()
-        void save()
+        if (ready) void save()
       }}
     >
-      <div className="seg seg--mod mod-rhythm" role="group" aria-label="What to do with the span">
-        {(
-          [
-            ['relabel', 'Relabel'],
-            ['add', 'Add activity'],
-            ['remove', 'Remove'],
-          ] as [EditKind, string][]
-        ).map(([k, w]) => (
-          <button key={k} type="button" className="seg__btn" aria-pressed={kind === k} onClick={() => setKind(k)}>
-            {w}
-          </button>
-        ))}
+      <div className="rh-change__head">
+        <h3 className="rhythm__h">Change this span</h3>
+        <div className="seg seg--mod mod-rhythm" role="group" aria-label="What to do with the span">
+          {KINDS.map((k) => (
+            <button
+              key={k.kind}
+              type="button"
+              className="seg__btn"
+              aria-pressed={kind === k.kind}
+              disabled={!recorded && k.kind !== 'add'}
+              title={!recorded && k.kind !== 'add' ? 'Nothing was recorded here' : undefined}
+              onClick={() => setKind(k.kind)}
+            >
+              {k.label}
+            </button>
+          ))}
+        </div>
       </div>
-      <label className="rh-edit__field">
-        From
-        <input type="time" value={from !== null ? hhmm(from) : ''} onChange={(e) => setTime(0, e.target.value)} />
-      </label>
-      <label className="rh-edit__field">
-        To
-        <input type="time" value={to !== null ? hhmm(to) : ''} onChange={(e) => setTime(1, e.target.value)} />
-      </label>
+      <p className="rh-change__says">{KINDS.find((k) => k.kind === kind)!.says}</p>
+
       {kind !== 'remove' && (
-        <>
-          <label className="rh-edit__field">
-            {kind === 'add' ? 'Activity' : 'Name'}
+        <div className="rh-change__fields">
+          <label className="rh-field">
+            <span>{relabel ? 'Name' : 'Activity'}</span>
             <input
               list="rhythm-labels"
               value={label}
               maxLength={80}
-              placeholder={kind === 'add' ? 'Gym, meeting in person…' : 'keep'}
+              required={!relabel}
+              placeholder={relabel ? 'Keep the app’s name' : 'Gym, meeting in person…'}
               onChange={(e) => setLabel(e.target.value)}
             />
             <datalist id="rhythm-labels">
@@ -587,43 +1132,60 @@ function EditBar({
               ))}
             </datalist>
           </label>
-          <label className="rh-edit__field">
-            Category
+          <label className="rh-field">
+            <span>Category</span>
             <select value={category} onChange={(e) => setCategory(e.target.value)}>
-              <option value="">{kind === 'add' ? 'Other' : 'keep'}</option>
-              {settings.categories.map((c) => (
-                <option key={c} value={c}>
-                  {CATEGORY_WORDS[c] ?? c}
-                </option>
-              ))}
+              <option value="">{relabel ? 'Keep' : 'Other'}</option>
+              {settings.categories
+                .filter((c) => relabel || c !== 'other')
+                .map((c) => (
+                  <option key={c} value={c}>
+                    {CATEGORY_WORDS[c] ?? c}
+                  </option>
+                ))}
             </select>
           </label>
-          <label className="rh-edit__field">
-            Project
+          <label className="rh-field">
+            <span>Project</span>
             <select value={project} onChange={(e) => setProject(e.target.value)}>
-              <option value="">{kind === 'add' ? 'none' : 'keep'}</option>
-              {[...names].sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
+              <option value="">{relabel ? 'Keep' : 'None'}</option>
+              {[...names]
+                .sort((p, q) => p[1].localeCompare(q[1]))
+                .map(([id, name]) => (
+                  <option key={id} value={id}>
+                    {name}
+                  </option>
+                ))}
             </select>
           </label>
-          <label className="rh-edit__field">
-            Call
-            <input value={call} maxLength={40} placeholder={kind === 'add' ? 'none' : 'keep (none to clear)'} onChange={(e) => setCall(e.target.value)} />
+          <label className="rh-field">
+            <span>Call</span>
+            <select value={callPick} onChange={(e) => setCallPick(e.target.value)}>
+              <option value="">{relabel ? 'Keep' : 'Not a call'}</option>
+              {relabel && <option value="none">Not a call</option>}
+              {callOptions.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+              <option value={OTHER_CALL}>Other…</option>
+            </select>
           </label>
-        </>
+          {callPick === OTHER_CALL && (
+            <label className="rh-field">
+              <span>Call on</span>
+              <input value={callTyped} maxLength={40} placeholder="Zoom, Slack…" onChange={(e) => setCallTyped(e.target.value)} autoFocus />
+            </label>
+          )}
+        </div>
       )}
-      <button className="btn" type="submit" disabled={!ready || busy}>
-        {kind === 'remove' ? 'Remove the span' : kind === 'add' ? 'Add it' : 'Relabel the span'}
-      </button>
-      {sel && (
-        <button className="btn btn--quiet" type="button" onClick={() => setSel(null)}>
-          Clear
+
+      <footer className="rh-change__foot">
+        <p aria-live="polite">{summary}</p>
+        <button className="btn" type="submit" disabled={!ready || busy}>
+          {kind === 'remove' ? 'Remove the span' : kind === 'add' ? 'Add the activity' : 'Relabel the span'}
         </button>
-      )}
-      {!sel && <p className="rh-edit__hint">Drag across the timeline, or type the times, to pick a span.</p>}
+      </footer>
     </form>
   )
 }
