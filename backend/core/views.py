@@ -14,8 +14,8 @@ import re
 import httpx
 import psutil
 
-from . import auth, checks, daily, discovery, drops, files, herdr, land, machines, monitor, opener, overview, places, plans, pulse, recap, security, tasks, transcripts, weather
-from .models import AgentSource, Machine, Pin, Plan, Project, ScanRoot, Skill, Task, UptimeCheck
+from . import auth, checks, daily, discovery, drops, files, herdr, land, machines, monitor, opener, overview, places, plans, pulse, recap, rhythm, security, tasks, transcripts, weather
+from .models import AgentSource, Machine, Pin, Plan, Project, RhythmEdit, ScanRoot, Skill, Task, UptimeCheck
 from .serializers import AgentSourceSerializer, MachineSerializer, PlanSerializer, ProjectSerializer, SkillSerializer, TaskEventSerializer, TaskSerializer, UptimeCheckSerializer
 
 RECENT_CHECKS = 30
@@ -764,6 +764,97 @@ def security_accept(request):
     else:
         security.accept(fid, str(request.data.get('note') or ''))
     return Response(security.audit())
+
+
+RHYTHM_BODY = 2 * 1024 * 1024  # a day of samples, buffered by the desktop app, is well under this
+
+
+def _small_body(request, limit: int) -> bool:
+    """The request says how long its body is, and it is no longer than `limit` (checked before it is read)."""
+    try:
+        return 0 <= int(request.META.get('CONTENT_LENGTH') or -1) <= limit
+    except ValueError:
+        return False
+
+
+@api_view(['POST'])
+def rhythm_samples(request):
+    """From the desktop app: {samples: [{t, state, app, title, cwd, mic, titles}]} (core/rhythm.py). Titles are
+    matched, never kept. Refused while rhythm is off."""
+    if not _small_body(request, RHYTHM_BODY):
+        return Response({'detail': 'Send at most 2 MB of samples at a time, with a Content-Length.'}, status=413)
+    if not rhythm.enabled():
+        return Response({'detail': 'Rhythm is off.'}, status=409)
+    data = request.data if isinstance(request.data, dict) else {}
+    try:
+        return Response({'kept': rhythm.ingest(data.get('samples'))})
+    except ValueError as exc:
+        return Response({'detail': str(exc)}, status=400)
+
+
+@api_view(['GET', 'PUT'])
+def rhythm_settings(request):
+    """GET: whether rhythm is on, its settings, the labels added before, the last sample. PUT {enabled?, late_hour?,
+    break_minutes?, idle_minutes?}."""
+    if request.method == 'PUT':
+        if not _small_body(request, 64 * 1024):
+            return Response({'detail': 'Too large.'}, status=413)
+        try:
+            rhythm.save_settings(request.data)
+        except ValueError as exc:
+            return Response({'detail': str(exc)}, status=400)
+    return Response(rhythm.status())
+
+
+@api_view(['GET'])
+def rhythm_day(request):
+    """A day (`?date=YYYY-MM-DD`, by default the one now belongs to) in the time zone `?tz=`."""
+    try:
+        return Response(rhythm.day(request.query_params.get('date', ''), request.query_params.get('tz', '')))
+    except ValueError:
+        return Response({'detail': 'Dates are YYYY-MM-DD.'}, status=400)
+
+
+@api_view(['GET'])
+def rhythm_weeks(request):
+    """The last `?weeks=` weeks (8 by default, 52 at most), a row per day, in the time zone `?tz=`."""
+    try:
+        n = int(request.query_params.get('weeks', '8'))
+    except ValueError:
+        return Response({'detail': 'weeks is a number.'}, status=400)
+    return Response(rhythm.weeks(n, request.query_params.get('tz', '')))
+
+
+@api_view(['GET', 'PUT'])
+def rhythm_rules(request):
+    """GET: the rules that name what the PC was doing. PUT {rules: [...]}, or {rules: null} for the defaults."""
+    if request.method == 'PUT':
+        if not _small_body(request, 256 * 1024):
+            return Response({'detail': 'Too large.'}, status=413)
+        data = request.data if isinstance(request.data, dict) else {}
+        try:
+            rhythm.save_rules(data.get('rules'))
+        except ValueError as exc:
+            return Response({'detail': str(exc)}, status=400)
+    return Response({'rules': rhythm.rules(), 'categories': rhythm.CATEGORIES})
+
+
+@api_view(['POST'])
+def rhythm_edits(request):
+    """{kind: remove|add|relabel, start, end (epoch ms), label?, category?, project?, call?}: correct a span."""
+    if not _small_body(request, 64 * 1024):
+        return Response({'detail': 'Too large.'}, status=413)
+    try:
+        return Response(rhythm.edit_row(rhythm.add_edit(request.data)), status=201)
+    except ValueError as exc:
+        return Response({'detail': str(exc)}, status=400)
+
+
+@api_view(['DELETE'])
+def rhythm_edit(request, pk: int):
+    """Take an edit back: what was sensed under it shows again."""
+    deleted, _ = RhythmEdit.objects.filter(pk=pk).delete()
+    return HttpResponse(status=204 if deleted else 404)
 
 
 @api_view(['GET', 'PUT', 'DELETE'])

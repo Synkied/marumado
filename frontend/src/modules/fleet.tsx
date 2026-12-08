@@ -9,6 +9,7 @@ import { go, moduleHref } from '../lib/route'
 import { useRedact, useStreaming } from '../lib/streaming'
 import type { Machine } from '../lib/types'
 import { AgentsAtWork } from './agentPulse'
+import { YouAtThePc } from './rhythm'
 import { RetryButton } from './machines'
 import { READOUTS, readout, type Reading, type Readout, type ReadoutContext, type ReadoutId } from './readouts'
 import './fleet.css'
@@ -64,6 +65,7 @@ export function Fleet() {
 
   return (
     <div className="fleet">
+      <YouAtThePc />
       <AgentsAtWork />
       <header className="fleet__bar">
         <h2 className="fleet__label">Machines</h2>

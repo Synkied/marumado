@@ -24,6 +24,7 @@ import { MachinesSheet } from './machines'
 import { ProcessesSheet } from './processes'
 import { SecuritySheet } from './security'
 import { UsageSheet } from './usage'
+import { RhythmSheet } from './rhythm'
 import { Fleet } from './fleet'
 import { ProjectForm, ProjectsSheet } from './projects'
 import { SheetHead, ViewTabs } from './sheetHead'
@@ -56,6 +57,8 @@ export function SheetFor({ route }: { route: Route }) {
       return <AgentsSheet sub={route.sub} />
     case 'usage':
       return <UsageSheet sub={route.sub} />
+    case 'rhythm':
+      return <RhythmSheet sub={route.sub} />
     case 'tasks':
       return <TasksSheet sub={route.sub} key={route.sub ?? 'list'} />
     // Read as tabs of Projects and Machine (VIEW_OF): the route never lands on them.

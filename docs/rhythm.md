@@ -1,0 +1,94 @@
+# Rhythm: your day at the PC, next to your agents'
+
+Spec for a Marumado plan. The answers it is built on (2026-12-08): Linux X11 only for now, backend on the same PC,
+sensor in the desktop app, Teams in the browser, titles matched but never stored, kept forever (per minute for 30 days,
+then per hour), owner only.
+
+## What it is
+
+A record of when you are at the PC and what you are doing, minute by minute: **active**, **idle**, **in a call**,
+**locked/asleep**, with the app, a category and the project on top. Shown as today's timeline (a ribbon on the same time
+axis as the agent ribbons on Home) and as a weekly heatmap. You can correct it: remove, add and relabel activities.
+
+## 1. Sensor: the desktop app (`desktop/src-tauri/src/rhythm.rs`)
+
+The backend container can't see the X session, so the Tauri app (already in the session, already started with it, and
+already holding Marumado's address and token) samples it every 10 s and posts one sample per minute.
+
+- **Idle**: MIT-SCREEN-SAVER `QueryInfo` → ms since last input (crate `x11rb`, features `screensaver`).
+  Idle after **5 min** with no input, unless in a call, or the front app is playing audio (a PipeWire sink-input from
+  its PID: watching a video).
+- **Locked / asleep**: logind over D-Bus (`zbus`, already a dependency): the session's `LockedHint`,
+  `PrepareForSleep`. Minutes asleep are not posted; the gap says it.
+- **Front window**: `_NET_ACTIVE_WINDOW` → `WM_CLASS` (the app), `_NET_WM_NAME` (title), `_NET_WM_PID`.
+  For a terminal, the cwd of the deepest child process under that PID (`/proc/<pid>/cwd`): the project being worked on.
+- **Calls**: `pactl -f json list source-outputs`. An app holding the mic is in a call: Discord
+  (`application.process.binary` Discord, or `WEBRTC VoiceEngine`), a browser, anything else by its binary. A browser
+  holding the mic is named by the titles of all windows (`_NET_CLIENT_LIST`): "Microsoft Teams" → Teams,
+  "Meet –" → Meet, else "browser call". Just "in a call": no mute or channel.
+- **Posting**: `POST /api/rhythm/samples` with the minute (UTC), state, app class, terminal cwd, call app, and the
+  titles needed to match rules. Up to a day buffered on disk if Marumado can't be reached, sent once it can.
+  The titles are matched in memory by the backend (same PC) and **never stored or logged**.
+- Written so another platform can add its own sampler later (a `Sampler` trait; X11 is the only one now). The sensor
+  does nothing outside an X11 session, or while rhythm is off in Marumado, and says so in the app's log.
+- Titles (the front window's, and every window's while a browser holds the mic) are sent only to a Marumado on the
+  same machine or over HTTPS. Buffered samples are sent 60 at a time; a batch Marumado refuses as malformed is dropped.
+
+## 2. Backend (`backend/core/rhythm.py`, models, migration 0020)
+
+- `RhythmMinute`: minute (UTC), state, app, category, project (FK, nullable), call_app. One row per minute.
+- `RhythmHour`: after 30 days, minutes become hours: seconds per state, per app, per category, per project, per
+  call app (JSON). Compacted once a day, so the weekly view and day bounds still work forever.
+- **Rules** (Setting `rhythm_rules`, editable in the app): app class / title pattern → category (code, comms,
+  meeting, browsing, games, other) and → project. Projects are also matched without rules: a terminal cwd or a title
+  containing a project's folder path or name. Defaults ship for common apps (code, terminals, Discord, Firefox,
+  Chrome, Steam…).
+- **Edits** (`RhythmEdit`): your corrections, kept apart from what was sensed so they can be undone:
+  - *remove* a span (it shows as not recorded, and counts nowhere),
+  - *add* a span (an activity away from the PC or missed: "meeting in person", "gym", "call on the phone"), with a
+    label, category, optional project,
+  - *relabel* a span (another category, project or call app).
+  Reading a day applies the edits over the minutes. Custom activity labels you add are offered again next time.
+  Deleting an edit restores what was sensed. Only the last 30 days can be edited: when minutes are summed by hour,
+  the edits over them are baked in.
+- **Owner only**: Marumado has one login today (token or password), so everyone who can open it is the owner: anyone
+  who can log in sees rhythm. It is off until turned on in the app (Setting `rhythm`); while off, samples are refused
+  and nothing is recorded. Streaming mode hides app and project names on the page.
+- **Limits**: a request body of 2 MB at most (with a Content-Length), 3000 samples, 40 titles of 300 characters,
+  200 rules with patterns of 200 characters (plain substrings: no regular expressions, so no ReDoS), 5000 edits,
+  an edit of a week at most; samples older than 2 days or in the future are dropped.
+- Endpoints: `GET /api/rhythm/day?date=&tz=` (minutes with edits applied, plus the day's figures below),
+  `GET /api/rhythm/weeks?weeks=&tz=` (hour × day heatmap, day bounds), `GET/PUT /api/rhythm/rules`,
+  `POST /api/rhythm/edits`, `DELETE /api/rhythm/edits/<id>`, `GET/PUT /api/rhythm/settings`.
+- **A day**: in the browser's time zone; activity after midnight belongs to the day before until the first gap of
+  3 h or more (so a late night stays one day).
+
+## 3. Figures for a day / week
+
+- **Day bounds**: first and last activity, and how they drift over the weeks.
+- **Late night**: a day that ran past a set hour (setting, default 23:00).
+- **Call totals**: time in calls per day and week, by app (Discord, Teams, Meet, other).
+- **Focus blocks**: 25 min or more active on one project (or in code) with no call and under 2 min in comms apps.
+- **Agents vs you**: from the agent ribbons' minutes (core/pulse, transcripts) and yours: how long agents waited on
+  you (needs you / turn done) while you were away and while you were there, and how long they worked while you
+  were away.
+- **Break nudge**: after 90 min active with no break (5 min idle or locked; calls count as active), the desktop app
+  sends one gentle notification, then again 30 min later at most; never during a call. Setting to change or turn off.
+
+## 4. Frontend
+
+- **Home**: your ribbon above the agents' ribbons, on the same axis (last hour), coloured by state, then category.
+- **Rhythm module** (`#/m/rhythm`): today's timeline per minute (state, app, category, project, call), the day's
+  figures, a day picker; below it, the weeks' heatmap with day bounds and late nights. Follows DESIGN.md.
+- **Editing**: drag over the timeline to pick a span, then *Remove*, *Add activity* (label, category, project) or
+  *Relabel*. Edits are marked on the ribbon, listed under the day, and undone from there (or with the page's Undo
+  note, as archiving works). Rules editor: app/title pattern → category/project, with a preview of what it matches
+  today.
+
+## Status
+
+Built on 2026-12-08: backend (`backend/core/rhythm.py`, tests in `test_rhythm.py`), desktop sensor
+(`desktop/src-tauri/src/rhythm.rs`), frontend (`frontend/src/modules/rhythm.tsx`, Home's "You" lane).
+
+Out of scope for now: Windows/macOS samplers, Microsoft Graph presence, Discord mute/channel, a Claude recap of your day,
+a separate login for teammates.

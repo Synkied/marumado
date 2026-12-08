@@ -30,3 +30,4 @@ getrandom = "0.3"
 webkit2gtk = "2.0.2"
 notify-rust = "4"
 zbus = "5"
+x11rb = { version = "0.13", features = ["screensaver"] }

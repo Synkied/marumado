@@ -1,0 +1,441 @@
+/* ---------- Rhythm: your day at the PC ---------- */
+
+.rhythm {
+  display: grid;
+  gap: var(--sp-7);
+  align-content: start;
+}
+
+.rhythm__off {
+  display: grid;
+  gap: var(--sp-6);
+  max-width: 44rem;
+}
+
+.rhythm__terms {
+  margin: 0;
+  padding-left: 1.2em;
+  color: var(--ink-2);
+  font-size: var(--text-md);
+  line-height: 1.6;
+}
+
+.rhythm__off .btn {
+  justify-self: start;
+}
+
+.rhythm__daybar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.rhythm__date input,
+.rh-edit__field input,
+.rh-edit__field select,
+.rh-rule input,
+.rh-rule select {
+  min-height: 34px;
+  padding: 0 var(--sp-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: var(--well);
+  box-shadow: var(--shadow-well);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-md);
+}
+
+.rhythm__date input:focus,
+.rh-edit__field input:focus,
+.rh-edit__field select:focus,
+.rh-rule input:focus,
+.rh-rule select:focus {
+  outline: none;
+  border-color: var(--ink-2);
+}
+
+/* The day's readings, in a row of small dials' worth of figures. */
+.rhythm__figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--sp-4);
+  margin: 0;
+}
+
+.rhythm__figures > div {
+  padding: var(--sp-4) var(--sp-5);
+  border-radius: var(--radius-lg);
+  background: var(--well);
+}
+
+.rhythm__figures dt {
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.rhythm__figures dd {
+  margin: var(--sp-2) 0 0;
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.rhythm__late {
+  color: var(--signal-text, var(--signal));
+  font-weight: var(--weight-strong);
+}
+
+/* ---------- the timeline ---------- */
+
+.rh-timeline {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.rh-timeline__paper {
+  height: 84px;
+  padding: var(--sp-2) 0;
+  border-radius: var(--radius-lg);
+  background: var(--well);
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+
+.rh-timeline__paper svg,
+.rh-home__strip svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.rh-rule {
+  stroke: var(--grid-major, var(--grid));
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.rh-now {
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  vector-effect: non-scaling-stroke;
+}
+
+.rh-sel {
+  fill: color-mix(in oklab, var(--mod) 18%, transparent);
+  stroke: var(--mod);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.rh-timeline__hours {
+  position: relative;
+  height: 1.2em;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+.rh-timeline__hours > span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.rh-timeline__note {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+/* Categories in the modules' own pens, so a colour already means something nearby. */
+.rh-cat--code { fill: var(--c-projects); background: var(--c-projects); }
+.rh-cat--chat { fill: var(--c-agents); background: var(--c-agents); }
+.rh-cat--meeting { fill: var(--c-tasks); background: var(--c-tasks); }
+.rh-cat--browsing { fill: var(--c-momentum); background: var(--c-momentum); }
+.rh-cat--games { fill: var(--c-skills); background: var(--c-skills); }
+.rh-cat--media { fill: var(--c-ports); background: var(--c-ports); }
+.rh-cat--other { fill: var(--c-processes); background: var(--c-processes); }
+
+.rh-idle {
+  fill: color-mix(in oklab, var(--ink-3) 45%, var(--well));
+  background: color-mix(in oklab, var(--ink-3) 45%, var(--well));
+}
+
+.rh-locked {
+  fill: var(--ink-3);
+  background: var(--ink-3);
+}
+
+.rh-call {
+  fill: var(--c-usage);
+  background: var(--c-usage);
+}
+
+.rh-working {
+  fill: color-mix(in oklab, var(--c-agents) 45%, var(--well));
+  background: color-mix(in oklab, var(--c-agents) 45%, var(--well));
+}
+
+/* Agents waiting on you are the one thing that needs you here. */
+.rh-waiting {
+  fill: var(--signal);
+  background: var(--signal);
+}
+
+.rh-none {
+  fill: none;
+}
+
+.rh-edited {
+  fill: var(--ink);
+  background: var(--ink);
+}
+
+.rh-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-6);
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.rh-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.rh-key {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+/* ---------- editing ---------- */
+
+.rh-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--sp-4);
+  padding: var(--sp-5);
+  border-radius: var(--radius-lg);
+  box-shadow: inset 0 0 0 1px var(--rule-soft, var(--rule));
+}
+
+.rh-edit__field {
+  display: grid;
+  gap: var(--sp-2);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.rh-edit__field input,
+.rh-edit__field select {
+  letter-spacing: 0;
+  text-transform: none;
+  font-weight: normal;
+}
+
+.rh-edit__hint {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+/* ---------- breakdowns ---------- */
+
+.rhythm__cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: var(--sp-7);
+}
+
+.rhythm__section {
+  display: grid;
+  gap: var(--sp-4);
+  align-content: start;
+}
+
+.rhythm__h {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.rhythm__bars {
+  display: grid;
+  gap: var(--sp-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rhythm__bars > li {
+  display: grid;
+  grid-template-columns: minmax(0, 8rem) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-4);
+  font-size: var(--text-md);
+}
+
+.rhythm__barname {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rhythm__bar {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--well);
+  overflow: hidden;
+}
+
+.rhythm__bar > i {
+  display: block;
+  height: 100%;
+  background: var(--mod);
+}
+
+.rhythm__barval {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+/* ---------- weeks ---------- */
+
+.rh-heat {
+  display: grid;
+  gap: 2px;
+  font-size: var(--text-sm);
+  overflow-x: auto;
+}
+
+.rh-heat__row {
+  display: grid;
+  grid-template-columns: 8.5rem minmax(18rem, 1fr) 9rem;
+  align-items: center;
+  gap: var(--sp-4);
+}
+
+.rh-heat__row.is-monday {
+  margin-top: var(--sp-3);
+}
+
+.rh-heat__row--head {
+  font-size: var(--text-xs);
+  color: var(--ink-2);
+}
+
+.rh-heat__cells {
+  display: grid;
+  grid-template-columns: repeat(24, 1fr);
+  gap: 2px;
+}
+
+.rh-heat__row:not(.rh-heat__row--head) .rh-heat__cells > span {
+  height: 14px;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--mod) calc(var(--v, 0) * 100%), var(--well));
+}
+
+.rh-heat__bounds {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+/* ---------- rules and settings ---------- */
+
+.rh-rules {
+  display: grid;
+  gap: var(--sp-2);
+}
+
+.rh-rule {
+  display: grid;
+  grid-template-columns: 11rem minmax(8rem, 1fr) 9rem 10rem 8rem auto;
+  gap: var(--sp-3);
+  align-items: center;
+}
+
+.rh-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+.rh-preview {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2) var(--sp-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-md);
+}
+
+.rh-preview > li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.rh-settings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-6);
+}
+
+/* ---------- home ---------- */
+
+/* Your lane takes the agents' columns, so your hour and theirs share one axis. */
+.rh-home__pulse {
+  margin-top: var(--sp-4);
+}
+
+.rh-home .mblock__lamp--off {
+  background: var(--pen-off);
+}
+
+.rh-home__who,
+.rh-home__turn {
+  font-size: var(--text-md);
+  color: var(--ink-2);
+}
+
+.rh-home__turn {
+  text-align: right;
+}
+
+.rh-home__strip {
+  display: block;
+  height: 32px;
+  margin-right: 4px;
+}
+
+@media (max-width: 720px) {
+  .rh-rule {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .rh-heat__row {
+    grid-template-columns: 5.5rem minmax(14rem, 1fr);
+  }
+
+  .rh-heat__bounds {
+    display: none;
+  }
+}

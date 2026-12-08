@@ -1,5 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react'
-import { clockOf, compass, dayName, daylight, degrees, uvWords, weatherIcon, type Weather, type WeatherDay, type WeatherHour } from '../lib/weather'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { clockOf, compass, dayName, daylight, degrees, moonAge, moonLit, moonWords, nextMoon, uvWords, weatherIcon, type Weather, type WeatherDay, type WeatherHour } from '../lib/weather'
 import { Icon } from './Icon'
 import { Seal, type SealShape } from './Seal'
 import './weather.css'
@@ -145,6 +145,39 @@ function Compass({ from }: { from: number | null | undefined }) {
   )
 }
 
+/** The moon as it looks tonight: its dark face, and the lit part bounded by the terminator. Waxing is lit on the
+    right in the north; south of the equator the picture is mirrored. */
+function Moon({ age, south }: { age: number; south: boolean }) {
+  const r = 15
+  const lit = moonLit(age)
+  const waxing = age < 0.5
+  // The terminator is a half-ellipse from pole to pole, as wide as the cosine of the phase.
+  const rx = Math.abs(Math.cos(2 * Math.PI * age)) * r
+  const bulgesLit = waxing ? age < 0.25 : age > 0.75 // a crescent: the dark side's edge bows into the lit side
+  const limb = waxing ? 1 : 0
+  const term = waxing === bulgesLit ? 0 : 1
+  const d = `M20 ${20 - r}A${r} ${r} 0 0 ${limb} 20 ${20 + r}A${rx.toFixed(2)} ${r} 0 0 ${term} 20 ${20 - r}Z`
+  return (
+    <svg className="wx__moon" viewBox="0 0 40 40" aria-hidden="true">
+      <circle className="wx__moon-dark" cx="20" cy="20" r={r} />
+      {lit > 0.01 && <path className="wx__moon-lit" d={d} style={south ? { transform: 'scaleX(-1)' } : undefined} />}
+    </svg>
+  )
+}
+
+/** A moment as a short day in the place's own time zone: `Thu 17`. */
+function shortDay(at: number, timeZone?: string) {
+  const parts = (zone?: string) => {
+    const f = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', timeZone: zone }).formatToParts(new Date(at))
+    return `${f.find((p) => p.type === 'weekday')?.value} ${f.find((p) => p.type === 'day')?.value}`
+  }
+  try {
+    return parts(timeZone)
+  } catch {
+    return parts()
+  }
+}
+
 const num = (n: number | null | undefined, digits = 0) => (n == null ? '–' : n.toFixed(digits))
 
 /** Minutes into the day of a local time (`2026-12-07T08:29` or `08:29`). */
@@ -166,6 +199,8 @@ const pressureWords = (p: number | null | undefined) => (p == null ? undefined :
 /** The weather at the place chosen, in full: now, the next 24 hours and the week. Opened from the top bar's key. */
 export function WeatherPanel({ weather, onClose, onSettings }: { weather: Weather; onClose: () => void; onSettings: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  // The moon is the same everywhere at one instant: read it from the clock when the panel opens, not from Open-Meteo.
+  const [at] = useState(() => Date.now())
   useEffect(() => {
     dialog.current?.showModal()
     // Focus on the panel itself, not its first key: nothing is lit until the keyboard moves.
@@ -185,6 +220,10 @@ export function WeatherPanel({ weather, onClose, onSettings }: { weather: Weathe
   // The day so far, from sunrise to sunset, on the sun's seal.
   const [riseAt, setAt, nowAt] = [minutes(rise), minutes(set), minutes(n.time)]
   const sun = riseAt != null && setAt != null && nowAt != null && setAt > riseAt ? share(nowAt, riseAt, setAt) : undefined
+  const age = moonAge(at)
+  // The next full or new moon; while at one, the one after it.
+  const soon = nextMoon(at)
+  const next = soon.words === moonWords(age) ? nextMoon(soon.at + 1) : soon
 
   return (
     <dialog
@@ -267,6 +306,12 @@ export function WeatherPanel({ weather, onClose, onSettings }: { weather: Weathe
           />
           <Fact label="Pressure" value={n.pressure != null ? `${num(n.pressure)} hPa` : '–'} sub={pressureWords(n.pressure)} seal={share(n.pressure, 970, 1050, 1013)} />
           <Fact label="Sun" value={`${clockOf(rise)}–${clockOf(set)}`} sub={daylight(rise, set) ? `${daylight(rise, set)} of daylight` : undefined} seal={sun} />
+          <Fact
+            label="Moon"
+            value={moonWords(age)}
+            sub={`${Math.round(moonLit(age) * 100)}% lit · ${next.words.toLowerCase()} ${shortDay(next.at, n.timezone)}`}
+            dial={<Moon age={age} south={place.latitude < 0} />}
+          />
         </dl>
 
         {!!n.hours?.length && (

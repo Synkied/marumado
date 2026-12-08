@@ -40,6 +40,12 @@ front.
   couldn't), and opens Marumado as soon as it answers. With nothing to start (an installed app, connected to
   a Marumado started with `make up` that isn't running), that page offers the first-run page to set one up. *Quit Marumado* stops the containers the app started
   (`docker compose stop`), and only those: a Marumado started with `make up`, or by Docker at boot, keeps running.
+- Rhythm (`src-tauri/src/rhythm.rs`): while rhythm is on in Marumado, the app senses your session every 10 s (X11
+  only: idle time, the window in front, a terminal's folder, the lock from logind, who holds the microphone or plays
+  sound, through `pactl`) and posts a sample a minute to `POST /api/rhythm/samples`. Window titles go only to a
+  Marumado on this machine or over HTTPS. Samples Marumado couldn't take wait in `rhythm-pending.json` in the config
+  folder (readable by you only), a day at most. It also sends the break nudge. Under Wayland, or while rhythm is off,
+  it senses nothing.
 - Closing the window keeps the app in the tray. *Quit Marumado* in the tray's menu ends it. The window keeps its size
   and place, maximized or full screen, from one run to the next.
 

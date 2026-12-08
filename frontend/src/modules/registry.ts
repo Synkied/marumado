@@ -52,6 +52,7 @@ export const MODULES: ModuleMeta[] = [
   { id: 'tasks', label: 'Tasks', icon: 'tasks', blurb: 'A to-do list you can hand to agents, and what they did' },
   { id: 'agents', label: 'Agents', icon: 'agent', blurb: 'Coding agents in Herdr and what they are doing' },
   { id: 'usage', label: 'Usage', icon: 'usage', blurb: 'Tokens your agents used each day, and what they would cost' },
+  { id: 'rhythm', label: 'Rhythm', icon: 'rhythm', blurb: 'Your day at the PC, minute by minute, next to your agents' },
   { id: 'urls', label: 'URLs', icon: 'globe', blurb: 'Up or down, checked every minute' },
   { id: 'momentum', label: 'Momentum', icon: 'momentum', blurb: 'Which projects are moving, and what to push or park' },
   { id: 'skills', label: 'Skills', icon: 'skills', blurb: 'What you use, what is getting rusty, what to learn' },
@@ -238,5 +239,5 @@ export function useSummaries(): Record<ModuleId, Summary | null> {
     }
   }
 
-  return { tasks: tasksSum, machines: machinesSum, momentum: null, skills: null, agents: agentsSum, projects: projectsSum, machine: machineSum, urls: urlsSum, ports: null, docker: null, processes: null, security: null, usage: usageSum }
+  return { tasks: tasksSum, machines: machinesSum, momentum: null, skills: null, agents: agentsSum, projects: projectsSum, machine: machineSum, urls: urlsSum, ports: null, docker: null, processes: null, security: null, usage: usageSum, rhythm: null }
 }

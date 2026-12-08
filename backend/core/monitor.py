@@ -495,6 +495,19 @@ def _usage_step(now: float):
     _usage_behind = daily.collect_all(now)
 
 
+_rhythm_started = False
+
+
+def _rhythm_step(now: float):
+    # While rhythm is on: the agents' states this minute, and old minutes summed by hour (core/rhythm.py). Not on the
+    # first run: the app is still starting (migrations, the first scan).
+    global _rhythm_started
+    from . import rhythm
+    if _rhythm_started:
+        rhythm.tick(now)
+    _rhythm_started = True
+
+
 def ensure_started():
     global _started
     if _started:
@@ -511,6 +524,7 @@ def ensure_started():
         ('rescan', lambda: 3600, _rescan_step),
         ('tasks', lambda: 4, _tasks_step),
         ('usage', lambda: 30 if _usage_behind else 600, _usage_step),
+        ('rhythm', lambda: 60, _rhythm_step),
     ]
     from . import machines
     machines.sync()

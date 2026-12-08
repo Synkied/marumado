@@ -20,7 +20,7 @@ export type Alert = {
   machine?: MachineId
 }
 
-export type ModuleId = 'projects' | 'machine' | 'urls' | 'ports' | 'docker' | 'processes' | 'agents' | 'tasks' | 'momentum' | 'skills' | 'machines' | 'security' | 'usage'
+export type ModuleId = 'projects' | 'machine' | 'urls' | 'ports' | 'docker' | 'processes' | 'agents' | 'tasks' | 'momentum' | 'skills' | 'machines' | 'security' | 'usage' | 'rhythm'
 
 /** The modules about a machine: they follow the machine picker. The others are about your work, and live on this
     Marumado (the hub you opened) whichever machine the picker shows. */

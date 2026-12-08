@@ -326,3 +326,70 @@ class Pin(models.Model):
 
     def __str__(self):
         return f'{self.path}#{self.step}'
+
+
+class RhythmMinute(models.Model):
+    """One minute of the owner at the PC (core/rhythm.py), as the desktop app sensed it: whether they were there, the
+    app in front, its category and project, and the call they were in. Kept for RHYTHM_MINUTE_DAYS, then summed into
+    RhythmHour. Window titles are matched on arrival and never kept."""
+
+    ACTIVE = 'active'
+    IDLE = 'idle'
+    LOCKED = 'locked'
+    STATES = [(ACTIVE, 'Active'), (IDLE, 'Idle'), (LOCKED, 'Locked')]
+
+    t = models.DateTimeField(unique=True)  # the minute's start, UTC
+    state = models.CharField(max_length=10, choices=STATES)
+    app = models.CharField(max_length=80, blank=True, default='')
+    category = models.CharField(max_length=20, blank=True, default='')
+    project = models.ForeignKey(Project, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    call = models.CharField(max_length=40, blank=True, default='')
+
+    class Meta:
+        ordering = ['t']
+
+
+class RhythmHour(models.Model):
+    """An hour of RhythmMinutes once they are old enough to be summed (edits applied): minutes by state, app,
+    category, project (id) and call, as {"states": {...}, "apps": {...}, "categories": {...}, "projects": {...},
+    "calls": {...}, "focus": n}."""
+
+    t = models.DateTimeField(unique=True)  # the hour's start, UTC
+    data = models.JSONField(default=dict)
+
+    class Meta:
+        ordering = ['t']
+
+
+class RhythmAgents(models.Model):
+    """How many agents were working and waiting on the owner (needs you, or turn done) in a minute, to set against
+    the owner's own minutes (agents vs you). Recorded while rhythm is on, summed into RhythmHour with the rest."""
+
+    t = models.DateTimeField(unique=True)
+    working = models.PositiveSmallIntegerField(default=0)
+    waiting = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        ordering = ['t']
+
+
+class RhythmEdit(models.Model):
+    """The owner's correction of a span [start, end): taken out, an activity added (one away from the PC, or one the
+    app missed), or labelled again. Kept apart from what was sensed, so deleting it brings that back."""
+
+    REMOVE = 'remove'
+    ADD = 'add'
+    RELABEL = 'relabel'
+    KINDS = [(REMOVE, 'Removed'), (ADD, 'Added'), (RELABEL, 'Relabelled')]
+
+    kind = models.CharField(max_length=10, choices=KINDS)
+    start = models.DateTimeField()
+    end = models.DateTimeField()
+    label = models.CharField(max_length=80, blank=True, default='')  # added: what it was; relabelled: the app's new name
+    category = models.CharField(max_length=20, blank=True, default='')
+    project = models.ForeignKey(Project, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    call = models.CharField(max_length=40, blank=True, default='')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at', 'id']

@@ -122,3 +122,34 @@ export function dayName(date: string, i: number): string {
     weekday: 'short',
   })
 }
+
+const SYNODIC = 29.530588853 // days from one new moon to the next, on average
+const NEW_MOON = Date.UTC(2000, 0, 6, 18, 14) // a known new moon
+const DAY_MS = 86_400_000
+
+/** How far into its cycle the moon is at an instant: 0 new, 0.25 first quarter, 0.5 full, 0.75 last quarter. Good to
+    about half a day: the mean month, not the moon's real orbit. */
+export const moonAge = (at: number) => ((((at - NEW_MOON) / DAY_MS / SYNODIC) % 1) + 1) % 1
+
+/** The share of the moon's face that is lit, 0..1. */
+export const moonLit = (age: number) => (1 - Math.cos(2 * Math.PI * age)) / 2
+
+const PHASES = ['New moon', 'Waxing crescent', 'First quarter', 'Waxing gibbous', 'Full moon', 'Waning gibbous', 'Last quarter', 'Waning crescent']
+
+/** The phase in words: the four main ones get about a day each side, the rest is between them. */
+export function moonWords(age: number): string {
+  const near = 1 / SYNODIC // a day either side
+  for (let i = 0; i < 4; i++) {
+    const d = Math.abs(age - i / 4)
+    if (Math.min(d, 1 - d) <= near) return PHASES[i * 2]
+  }
+  return PHASES[Math.floor(age * 4) * 2 + 1]
+}
+
+/** The next full or new moon after an instant, whichever comes first. */
+export function nextMoon(at: number): { words: 'Full moon' | 'New moon'; at: number } {
+  const age = moonAge(at)
+  const toFull = ((0.5 - age + 1) % 1 || 1) * SYNODIC * DAY_MS
+  const toNew = ((1 - age) % 1 || 1) * SYNODIC * DAY_MS
+  return toFull < toNew ? { words: 'Full moon', at: at + toFull } : { words: 'New moon', at: at + toNew }
+}

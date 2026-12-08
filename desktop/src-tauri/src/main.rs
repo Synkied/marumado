@@ -12,6 +12,7 @@ mod host;
 mod icon;
 mod marumado;
 mod notice;
+mod rhythm;
 mod update;
 
 use config::Config;
@@ -979,6 +980,21 @@ fn main() {
             *desk(&handle).poke.lock().unwrap() = Some(tx);
             let reader = handle.clone();
             std::thread::spawn(move || poll(reader, rx));
+            let sensing = handle.clone();
+            let dir = config_dir(&handle);
+            std::thread::spawn(move || {
+                let nudging = sensing.clone();
+                rhythm::run(
+                    dir,
+                    move || config_of(&sensing),
+                    move |title, body| {
+                        if let Err(e) = notice::notify(&nudging, title, body) {
+                            log(&format!("couldn't show the break nudge: {e}"));
+                        }
+                    },
+                    log,
+                )
+            });
             start_marumado(&handle);
             update::watch(&handle);
             main_window(&handle)?;
