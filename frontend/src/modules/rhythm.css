@@ -175,6 +175,18 @@
   background: var(--c-usage);
 }
 
+/* What played: the module's own pen, so it reads as yours and not as an app. */
+.rh-music {
+  fill: var(--c-rhythm);
+  background: var(--c-rhythm);
+}
+
+.rh-music-setting {
+  display: grid;
+  gap: var(--sp-3);
+  max-width: 44rem;
+}
+
 .rh-working {
   fill: color-mix(in oklab, var(--c-agents) 45%, var(--well));
   background: color-mix(in oklab, var(--c-agents) 45%, var(--well));

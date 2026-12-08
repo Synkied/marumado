@@ -29,6 +29,8 @@ urlpatterns = [
     path('rhythm/samples', views.rhythm_samples),
     path('rhythm/settings', views.rhythm_settings),
     path('rhythm/day', views.rhythm_day),
+    path('rhythm/today', views.rhythm_today),
+    path('rhythm/music', views.rhythm_music),
     path('rhythm/weeks', views.rhythm_weeks),
     path('rhythm/rules', views.rhythm_rules),
     path('rhythm/edits', views.rhythm_edits),

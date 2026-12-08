@@ -16,8 +16,9 @@ def at(h, m=0, day=8):
     return datetime(2026, 12, day, h, m, tzinfo=timezone.utc)
 
 
-def sample(t: datetime, state='active', app='code', title='', cwd='', mic=(), titles=()):
-    return {'t': t.timestamp(), 'state': state, 'app': app, 'title': title, 'cwd': cwd, 'mic': list(mic), 'titles': list(titles)}
+def sample(t: datetime, state='active', app='code', title='', cwd='', mic=(), titles=(), music=None):
+    return {'t': t.timestamp(), 'state': state, 'app': app, 'title': title, 'cwd': cwd, 'mic': list(mic), 'titles': list(titles),
+            'music': music}
 
 
 def minutes(start: datetime, n: int, **kw):
@@ -182,6 +183,15 @@ class DayTests(TestCase):
         self.assertEqual(f['calls'], {'Discord': 10})
         self.assertEqual(f['agents'], {'waiting_here': 0, 'waiting_away': 10, 'working_away': 18})
 
+    def test_today_for_the_top_bar(self):
+        self.assertEqual(rhythm.today('UTC', now=NOW), {'enabled': False})
+        rhythm.save_settings({'enabled': True})
+        rhythm.ingest(minutes(at(13, 30), 60) + minutes(at(14, 30), 29, state='idle') + minutes(at(14, 59), 1, mic=['Discord']), now=NOW)
+        t = rhythm.today('UTC', now=NOW)
+        self.assertEqual((t['present'], t['first'], t['here'], t['call']), (61, rhythm._ms(at(13, 30)), True, 'Discord'))
+        self.assertEqual(t['hours'], [[rhythm._ms(at(13)), 30], [rhythm._ms(at(14)), 31]])
+        self.assertNotIn('minutes', t)
+
     def test_weeks(self):
         rhythm.ingest(minutes(at(13), 30), now=NOW)
         w = rhythm.weeks(2, 'UTC', now=NOW)
@@ -216,9 +226,9 @@ class ApiTests(TestCase):
 
     def test_every_endpoint_needs_the_token(self):
         anon = APIClient()
-        for method, url in (('get', '/api/rhythm/day'), ('get', '/api/rhythm/weeks'), ('get', '/api/rhythm/settings'),
+        for method, url in (('get', '/api/rhythm/day'), ('get', '/api/rhythm/today'), ('get', '/api/rhythm/weeks'), ('get', '/api/rhythm/settings'),
                             ('get', '/api/rhythm/rules'), ('post', '/api/rhythm/samples'), ('post', '/api/rhythm/edits'),
-                            ('delete', '/api/rhythm/edits/1')):
+                            ('delete', '/api/rhythm/edits/1'), ('delete', '/api/rhythm/music')):
             self.assertIn(getattr(anon, method)(url).status_code, (401, 403), url)
 
     def test_off_until_turned_on(self):
@@ -231,7 +241,7 @@ class ApiTests(TestCase):
         self.assertEqual(r.json(), {'kept': 1})
 
     def test_settings_are_checked(self):
-        for bad in ({'enabled': 'yes'}, {'late_hour': 24}, {'break_minutes': -1}, {'idle_minutes': True}):
+        for bad in ({'enabled': 'yes'}, {'music': 1}, {'late_hour': 24}, {'break_minutes': -1}, {'idle_minutes': True}):
             self.assertEqual(self.api.put('/api/rhythm/settings', bad, format='json').status_code, 400, bad)
 
     def test_a_large_body_is_refused_before_it_is_read(self):
@@ -249,6 +259,52 @@ class ApiTests(TestCase):
         self.assertEqual(self.api.delete(f'/api/rhythm/edits/{r.json()["id"]}').status_code, 404)
         self.assertEqual(self.api.get('/api/rhythm/day?date=nope').status_code, 400)
         self.assertEqual(self.api.get('/api/rhythm/weeks?weeks=x').status_code, 400)
+
+
+class MusicTests(TestCase):
+    SONG = {'player': 'spotify', 'title': 'Teardrop', 'artist': 'Massive Attack', 'url': ''}
+
+    def test_kept_only_while_turned_on(self):
+        rhythm.ingest(minutes(at(13), 3, music=self.SONG), now=NOW)
+        self.assertFalse(RhythmMinute.objects.exclude(music='').exists())
+        rhythm.save_settings({'music': True})
+        rhythm.ingest(minutes(at(13), 3, music=self.SONG), now=NOW)
+        m = RhythmMinute.objects.first()
+        self.assertEqual((m.music, m.track, m.artist), ('Spotify', 'Teardrop', 'Massive Attack'))
+
+    def test_sources(self):
+        self.assertEqual(rhythm.music_source('spotify', '', []), 'Spotify')
+        self.assertEqual(rhythm.music_source('firefox.instance_1_42', '', ['Lofi beats - YouTube — Mozilla Firefox']), 'YouTube')
+        self.assertEqual(rhythm.music_source('chromium.instance9', 'https://music.youtube.com/watch?v=x', []), 'YouTube Music')
+        self.assertEqual(rhythm.music_source('firefox.instance_1_42', '', ['Some page']), 'Firefox')
+        self.assertEqual(rhythm.music_source('vlc', '', []), 'Vlc')
+
+    def test_figures_hours_and_forgetting(self):
+        rhythm.save_settings({'music': True})
+        yt = {'player': 'firefox.instance_1', 'title': 'Live set', 'artist': 'Boiler Room', 'url': ''}
+        rhythm.ingest(minutes(at(13), 20, music=self.SONG) + minutes(at(13, 20), 10, state='idle', music=yt, titles=['Live set - YouTube'])
+                      + minutes(at(13, 30), 5), now=NOW)
+        f = rhythm.day('2026-12-08', 'UTC', now=NOW)['figures']
+        self.assertEqual(f['music'], {'Spotify': 20, 'YouTube': 10})
+        self.assertEqual(f['artists'], {'Massive Attack': 20, 'Boiler Room': 10})
+        self.assertEqual(f['tracks'][0], {'title': 'Teardrop', 'artist': 'Massive Attack', 'source': 'Spotify', 'minutes': 20})
+        # Summed by hour: sources and artists stay, tracks go.
+        later = NOW + timedelta(days=rhythm.MINUTE_DAYS + 1)
+        rhythm.compact(now=later)
+        h = RhythmHour.objects.get()
+        self.assertEqual((h.data['music'], h.data['artists']), ({'Spotify': 20, 'YouTube': 10}, {'Massive Attack': 20, 'Boiler Room': 10}))
+        self.assertNotIn('Teardrop', json.dumps(h.data))
+        rhythm.ingest(minutes(later - timedelta(hours=1), 2, music=self.SONG), now=later)
+        self.assertEqual(rhythm.forget_music(), 3)
+        self.assertFalse(RhythmMinute.objects.exclude(music='', track='', artist='').exists())
+        self.assertNotIn('music', RhythmHour.objects.get().data)
+
+    def test_bad_music_is_dropped(self):
+        rhythm.save_settings({'music': True})
+        rhythm.ingest([sample(at(13), music='Teardrop'), sample(at(13, 1), music={'title': 'no player'}),
+                       sample(at(13, 2), music={'player': 'spotify', 'title': 'x' * 5000, 'artist': ['?']})], now=NOW)
+        rows = list(RhythmMinute.objects.values_list('music', 'track', 'artist'))
+        self.assertEqual(rows, [('', '', ''), ('', '', ''), ('Spotify', 'x' * 300, '')])
 
 
 def rhythm_body():

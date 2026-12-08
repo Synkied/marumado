@@ -10,7 +10,7 @@ import './rhythm.css'
 /* Rhythm: your day at the PC, minute by minute (backend core/rhythm.py), sensed by the desktop app. */
 
 type State = 'active' | 'idle' | 'locked'
-type Minute = { t: number; state: State; app: string; category: string; project: number | null; call: string; edit: number | null }
+type Minute = { t: number; state: State; app: string; category: string; project: number | null; call: string; music: string; track: string; artist: string; edit: number | null }
 type EditKind = 'remove' | 'add' | 'relabel'
 type Edit = { id: number; kind: EditKind; start: number; end: number; label: string; category: string; project: number | null; call: string }
 type Focus = { start: number; end: number; minutes: number; project: number | null }
@@ -25,6 +25,10 @@ type Figures = {
   late: boolean
   focus: Focus[]
   agents: { waiting_away: number; waiting_here: number; working_away: number }
+  /** Minutes by source (Spotify, YouTube…) and by artist; the day's top tracks (none once kept by the hour). */
+  music: Record<string, number>
+  artists: Record<string, number>
+  tracks: { title: string; artist: string; source: string; minutes: number }[]
 }
 type DayData = {
   day: string
@@ -40,6 +44,7 @@ type DayData = {
 }
 type Settings = {
   enabled: boolean
+  music: boolean
   late_hour: number
   break_minutes: number
   idle_minutes: number
@@ -156,6 +161,7 @@ function TurnOn({ onDone }: { onDone: () => Promise<void> }) {
         <li>The desktop app senses it, on Linux with X11, and sends it only to this Marumado.</li>
         <li>Window titles are used to name a call or a project, then dropped: they are never stored.</li>
         <li>You can remove, add or relabel any span of the last 30 days. Older days are kept by the hour.</li>
+        <li>What you listen to (Spotify, YouTube…) is recorded only if you turn it on in its settings.</li>
         <li>Anyone who can log in to this Marumado can see it.</li>
       </ul>
       <button className="btn" type="button" disabled={busy} onClick={on}>
@@ -182,6 +188,7 @@ function DayView({ settings }: { settings: Settings }) {
   const f = d.figures
   const present = sum(f.categories)
   const calls = sum(f.calls)
+  const listening = sum(f.music ?? {})
   const focus = f.focus.reduce((a, b) => a + b.minutes, 0)
   const isToday = d.day === d.today
   const editable = d.kept === 'minutes'
@@ -222,6 +229,12 @@ function DayView({ settings }: { settings: Settings }) {
           <dt>Calls</dt>
           <dd>{calls ? hm(calls) : '—'}</dd>
         </div>
+        {(settings.music || listening > 0) && (
+          <div>
+            <dt>Listening</dt>
+            <dd>{listening ? hm(listening) : '—'}</dd>
+          </div>
+        )}
         <div>
           <dt>Focus</dt>
           <dd>{focus ? `${hm(focus)} · ${f.focus.length} block${f.focus.length > 1 ? 's' : ''}` : '—'}</dd>
@@ -252,7 +265,28 @@ function DayView({ settings }: { settings: Settings }) {
         <Breakdown title="Apps" rows={Object.entries(f.apps).map(([k, n]) => [k, n])} secret />
         <Breakdown title="Projects" rows={Object.entries(f.projects).map(([k, n]) => [names.get(Number(k)) ?? `Project ${k}`, n])} secret />
         <Breakdown title="Calls" rows={Object.entries(f.calls).map(([k, n]) => [k, n])} />
+        <Breakdown title="Listening" rows={Object.entries(f.music ?? {}).map(([k, n]) => [k, n, 'rh-music'])} />
+        <Breakdown title="Artists" rows={Object.entries(f.artists ?? {}).map(([k, n]) => [k, n, 'rh-music'])} secret />
       </div>
+
+      {(f.tracks ?? []).length > 0 && (
+        <section className="rhythm__section">
+          <h3 className="rhythm__h">What you listened to</h3>
+          <ul className="list">
+            {f.tracks.slice(0, 10).map((t) => (
+              <li className="row" key={`${t.source}|${t.artist}|${t.title}`}>
+                <span className="row__main">
+                  <Secret>{t.title}</Secret>
+                  <span className="row__sub">
+                    <Secret>{t.artist || 'unknown artist'}</Secret> · {t.source}
+                  </span>
+                </span>
+                <span className="row__meta">{hm(t.minutes)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {f.focus.length > 0 && (
         <section className="rhythm__section">
@@ -304,11 +338,13 @@ function Breakdown({ title, rows, secret }: { title: string; rows: [string, numb
 // Geometry, in the SVG's own units: a slot per minute.
 const H_PRESENT = 26
 const Y_CALL = 30
-const Y_AGENTS = 37
-const H_ALL = 42
+const Y_MUSIC = 35
+const Y_AGENTS = 40
+const H_ALL = 45
 
 /** The day on ruled paper, a slot per minute: present minutes stand full height in their category's colour, idle
-    ones low and pale, locked ones as a thin rule; calls under them, then the agents (working, waiting on you).
+    ones low and pale, locked ones as a thin rule; calls under them, then what played, then the agents (working,
+    waiting on you).
     Drag across it to pick a span to edit. */
 function Timeline({ d, sel, onSelect }: { d: DayData; sel: [number, number] | null; onSelect: (s: [number, number] | null) => void }) {
   const slots = Math.max(1, Math.round((d.end - d.start) / MIN))
@@ -372,6 +408,11 @@ function Timeline({ d, sel, onSelect }: { d: DayData; sel: [number, number] | nu
             .map((m) => (
               <rect key={`c${m.t}`} className="rh-call" x={x(m.t)} y={Y_CALL - 2} width={1} height={4} />
             ))}
+          {d.minutes
+            .filter((m) => m.music)
+            .map((m) => (
+              <rect key={`m${m.t}`} className="rh-music" x={x(m.t)} y={Y_MUSIC - 1.5} width={1} height={3} />
+            ))}
           {(d.agents ?? []).map(([t, working, waiting]) => (
             <rect key={`a${t}`} className={waiting ? 'rh-waiting' : working ? 'rh-working' : 'rh-none'} x={x(t)} y={Y_AGENTS - 2} width={1} height={4} />
           ))}
@@ -406,6 +447,12 @@ function Timeline({ d, sel, onSelect }: { d: DayData; sel: [number, number] | nu
           <i className="rh-key rh-call" />
           In a call
         </span>
+        {d.minutes.some((m) => m.music) && (
+          <span>
+            <i className="rh-key rh-music" />
+            Listening
+          </span>
+        )}
         <span>
           <i className="rh-key rh-working" />
           Agents working
@@ -819,6 +866,7 @@ function SettingsForm({ settings, onSaved }: { settings: Settings; onSaved: () =
           {num('late_hour', 0, 23)}
         </label>
       </div>
+      <MusicSetting settings={settings} onSaved={onSaved} />
       <div className="rh-actions">
         <button className="btn" type="button" disabled={busy} onClick={() => void save()}>
           Save the settings
@@ -829,6 +877,66 @@ function SettingsForm({ settings, onSaved }: { settings: Settings; onSaved: () =
       </div>
       <p className="rh-edit__hint">Turned off, nothing new is recorded; what was recorded stays.</p>
     </section>
+  )
+}
+
+/** What you listen to: kept only while this is on (the track, its artist, and where it played: Spotify, YouTube…),
+    and forgotten all at once on demand. */
+function MusicSetting({ settings, onSaved }: { settings: Settings; onSaved: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false)
+  const [asking, setAsking] = useState(false)
+  const turn = async (music: boolean) => {
+    setBusy(true)
+    try {
+      await api('rhythm/settings', { method: 'PUT', json: { music } })
+      await onSaved()
+      toast({ text: music ? 'What you listen to is recorded from now on' : 'What you listen to is no longer recorded' })
+    } catch (e) {
+      toast({ text: `Couldn't save: ${message(e)}`, tone: 'error' })
+    } finally {
+      setBusy(false)
+    }
+  }
+  const forget = async () => {
+    setBusy(true)
+    try {
+      await api('rhythm/music', { method: 'DELETE' })
+      await onSaved()
+      toast({ text: 'Forgot everything you listened to' })
+    } catch (e) {
+      toast({ text: `Couldn't forget it: ${message(e)}`, tone: 'error' })
+    } finally {
+      setBusy(false)
+      setAsking(false)
+    }
+  }
+  return (
+    <div className="rh-music-setting">
+      <label className="field field--check">
+        <input type="checkbox" checked={settings.music} disabled={busy} onChange={(e) => void turn(e.target.checked)} />
+        Record what you listen to
+      </label>
+      <p className="rh-edit__hint">
+        The track or video, its artist or channel, and where it played (Spotify, YouTube, another player), from what the player tells the desktop. Only
+        while it plays. Kept by the minute for 30 days, then only the sources and artists, by the hour. Hidden in streaming mode.
+      </p>
+      {asking ? (
+        <div className="rh-actions">
+          <button className="btn" type="button" disabled={busy} onClick={() => void forget()}>
+            Forget it all
+          </button>
+          <button className="btn btn--quiet" type="button" disabled={busy} onClick={() => setAsking(false)}>
+            Keep it
+          </button>
+        </div>
+      ) : (
+        <div className="rh-actions">
+          <button className="btn btn--quiet" type="button" disabled={busy} onClick={() => setAsking(true)}>
+            Forget what you listened to…
+          </button>
+        </div>
+      )}
+    </div>
   )
 }
 

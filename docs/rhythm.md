@@ -34,6 +34,11 @@ already holding Marumado's address and token) samples it every 10 s and posts on
 - Titles (the front window's, and every window's while a browser holds the mic) are sent only to a Marumado on the
   same machine or over HTTPS. Buffered samples are sent 60 at a time; a batch Marumado refuses as malformed is dropped.
 
+- **Music** (only while *Record what you listen to* is on): MPRIS on the session bus (`org.mpris.MediaPlayer2.*`):
+  the player that is `Playing` (Spotify first), its `xesam:title`, `xesam:artist` and `xesam:url`. The minute sends
+  the track it heard most. A browser plays YouTube without saying so, so its windows' titles go with it to name the
+  site.
+
 ## 2. Backend (`backend/core/rhythm.py`, models, migration 0020)
 
 - `RhythmMinute`: minute (UTC), state, app, category, project (FK, nullable), call_app. One row per minute.
@@ -58,8 +63,8 @@ already holding Marumado's address and token) samples it every 10 s and posts on
   200 rules with patterns of 200 characters (plain substrings: no regular expressions, so no ReDoS), 5000 edits,
   an edit of a week at most; samples older than 2 days or in the future are dropped.
 - Endpoints: `GET /api/rhythm/day?date=&tz=` (minutes with edits applied, plus the day's figures below),
-  `GET /api/rhythm/weeks?weeks=&tz=` (hour × day heatmap, day bounds), `GET/PUT /api/rhythm/rules`,
-  `POST /api/rhythm/edits`, `DELETE /api/rhythm/edits/<id>`, `GET/PUT /api/rhythm/settings`.
+  `GET /api/rhythm/today?tz=` (the top bar's dial: minutes at the PC today, per hour), `GET /api/rhythm/weeks?weeks=&tz=` (hour × day heatmap, day bounds), `GET/PUT /api/rhythm/rules`,
+  `POST /api/rhythm/edits`, `DELETE /api/rhythm/edits/<id>`, `GET/PUT /api/rhythm/settings`, `DELETE /api/rhythm/music` (forget what you listened to).
 - **A day**: in the browser's time zone; activity after midnight belongs to the day before until the first gap of
   3 h or more (so a late night stays one day).
 
@@ -69,6 +74,8 @@ already holding Marumado's address and token) samples it every 10 s and posts on
 - **Late night**: a day that ran past a set hour (setting, default 23:00).
 - **Call totals**: time in calls per day and week, by app (Discord, Teams, Meet, other).
 - **Focus blocks**: 25 min or more active on one project (or in code) with no call and under 2 min in comms apps.
+- **Listening**: minutes by source (Spotify, YouTube, YouTube Music, another player), top artists and tracks; a lane
+  on the timeline. Kept per minute (with tracks) for 30 days, then sources and artists per hour.
 - **Agents vs you**: from the agent ribbons' minutes (core/pulse, transcripts) and yours: how long agents waited on
   you (needs you / turn done) while you were away and while you were there, and how long they worked while you
   were away.

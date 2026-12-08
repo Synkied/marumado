@@ -44,7 +44,7 @@ front.
   only: idle time, the window in front, a terminal's folder, the lock from logind, who holds the microphone or plays
   sound, through `pactl`) and posts a sample a minute to `POST /api/rhythm/samples`. Window titles go only to a
   Marumado on this machine or over HTTPS. Samples Marumado couldn't take wait in `rhythm-pending.json` in the config
-  folder (readable by you only), a day at most. It also sends the break nudge. Under Wayland, or while rhythm is off,
+  folder (readable by you only), a day at most. It also sends the break nudge. While *Record what you listen to* is on in Marumado, it reads what plays from MPRIS on the session bus (Spotify, browsers, most players: title, artist, URL, only while playing) and sends the minute's main track under the same rule as the titles. Under Wayland, or while rhythm is off,
   it senses nothing.
 - Closing the window keeps the app in the tray. *Quit Marumado* in the tray's menu ends it. The window keeps its size
   and place, maximized or full screen, from one run to the next.

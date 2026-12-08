@@ -7,6 +7,10 @@
 //! holders, and the titles needed to name a call. Titles go only to a Marumado on this machine or over HTTPS, and
 //! Marumado matches them against its rules without keeping them.
 //!
+//! While "what you listen to" is on in Marumado, it also reads what plays: from MPRIS, where Spotify, browsers (YouTube
+//! included) and most players say their track, artist and state on the session bus. Only a player that is playing
+//! counts; its track goes with the sample under the same rule as the titles.
+//!
 //! Nothing is sensed while rhythm is off in Marumado, outside an X11 session (Wayland hides the window in front), or
 //! on other systems for now: a `Sampler` for them can be added beside the X11 one.
 //!
@@ -63,6 +67,22 @@ pub trait Sampler {
     fn look(&mut self, want_titles: bool) -> Option<Look>;
 }
 
+/// What plays: the MPRIS player (its bus name after org.mpris.MediaPlayer2., lowercase), the track or video, its
+/// artist or channel, and its URL when the player gives one (to tell YouTube from another site in a browser).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash, Default)]
+pub struct Track {
+    pub player: String,
+    pub title: String,
+    pub artist: String,
+    pub url: String,
+}
+
+impl Track {
+    fn in_browser(&self) -> bool {
+        BROWSERS.iter().any(|b| self.player.contains(b))
+    }
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Sample {
     pub t: u64,
@@ -72,12 +92,17 @@ pub struct Sample {
     pub cwd: String,
     pub mic: Vec<String>,
     pub titles: Vec<String>,
+    /// What played most of the minute; None when nothing did, or while music is off in Marumado.
+    #[serde(default)]
+    pub music: Option<Track>,
 }
 
 #[derive(Deserialize, Clone)]
 struct Settings {
     #[serde(default)]
     enabled: bool,
+    #[serde(default)]
+    music: bool,
     #[serde(default = "five")]
     idle_minutes: u32,
     #[serde(default)]
@@ -110,6 +135,8 @@ struct Minute {
     mic: Vec<String>,
     playing: bool,
     titles: Vec<String>,
+    /// track → looks it was playing
+    tracks: HashMap<Track, u32>,
 }
 
 impl Minute {
@@ -121,8 +148,11 @@ impl Minute {
         }
     }
 
-    fn add(&mut self, look: &Look, mic: &[String], playing_front: bool) {
+    fn add(&mut self, look: &Look, mic: &[String], playing_front: bool, track: Option<&Track>) {
         self.looks += 1;
+        if let Some(t) = track {
+            *self.tracks.entry(t.clone()).or_default() += 1;
+        }
         if look.locked {
             self.locked += 1;
         }
@@ -158,6 +188,17 @@ impl Minute {
         };
         let front = self.apps.iter().max_by_key(|(name, (n, _, _))| (*n, std::cmp::Reverse((*name).clone())));
         let (app, title, pid) = front.map_or((String::new(), String::new(), None), |(a, (_, t, p))| (a.clone(), t.clone(), *p));
+        // The track most played this minute; past a plain-HTTP Marumado elsewhere, only which player.
+        let music = self
+            .tracks
+            .iter()
+            .max_by_key(|(t, n)| (**n, std::cmp::Reverse(t.title.clone())))
+            .map(|(t, _)| Track {
+                player: clip(&t.player),
+                title: if with_titles { clip(&t.title) } else { String::new() },
+                artist: if with_titles { clip(&t.artist) } else { String::new() },
+                url: if with_titles { clip(&t.url) } else { String::new() },
+            });
         let cwd = match pid {
             Some(pid) if TERMINALS.iter().any(|t| app.contains(t)) => terminal_cwd(pid).unwrap_or_default(),
             _ => String::new(),
@@ -174,6 +215,7 @@ impl Minute {
             } else {
                 vec![]
             },
+            music,
         })
     }
 }
@@ -320,6 +362,104 @@ fn terminal_cwd(pid: u32) -> Option<String> {
     std::fs::read_link(format!("/proc/{leaf}/cwd"))
         .ok()
         .map(|p| p.to_string_lossy().into_owned())
+}
+
+// ---------- music ----------
+
+#[cfg(target_os = "linux")]
+mod mpris {
+    use super::Track;
+    use std::collections::HashMap;
+    use zbus::blocking::Connection;
+    use zbus::zvariant::{OwnedValue, Value};
+
+    const PREFIX: &str = "org.mpris.MediaPlayer2.";
+    const PATH: &str = "/org/mpris/MediaPlayer2";
+    const PLAYER: &str = "org.mpris.MediaPlayer2.Player";
+
+    fn get(bus: &Connection, name: &str, prop: &str) -> Option<OwnedValue> {
+        bus.call_method(Some(name), PATH, Some("org.freedesktop.DBus.Properties"), "Get", &(PLAYER, prop))
+            .ok()?
+            .body()
+            .deserialize::<OwnedValue>()
+            .ok()
+    }
+
+    /// A metadata value as text: a string, or a list of them (artists) joined.
+    fn text(v: &Value) -> String {
+        match v {
+            Value::Value(inner) => text(inner),
+            Value::Str(s) => s.to_string(),
+            Value::Array(a) => a.iter().map(text).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(", "),
+            _ => String::new(),
+        }
+    }
+
+    /// What plays now, if a player says it is playing. Spotify first, then any other player.
+    pub fn playing(bus: &Connection) -> Option<Track> {
+        let names: Vec<String> = bus
+            .call_method(
+                Some("org.freedesktop.DBus"),
+                "/org/freedesktop/DBus",
+                Some("org.freedesktop.DBus"),
+                "ListNames",
+                &(),
+            )
+            .ok()?
+            .body()
+            .deserialize()
+            .ok()?;
+        let mut players: Vec<&String> = names.iter().filter(|n| n.starts_with(PREFIX)).collect();
+        players.sort_by_key(|n| !n.contains("spotify"));
+        for name in players {
+            let status = get(bus, name, "PlaybackStatus").and_then(|v| String::try_from(v).ok());
+            if status.as_deref() != Some("Playing") {
+                continue;
+            }
+            let meta: HashMap<String, Value> = get(bus, name, "Metadata").and_then(|v| HashMap::try_from(v).ok()).unwrap_or_default();
+            let field = |k: &str| meta.get(k).map(text).unwrap_or_default();
+            let track = Track {
+                player: name[PREFIX.len()..].to_lowercase(),
+                title: field("xesam:title"),
+                artist: field("xesam:artist"),
+                url: field("xesam:url"),
+            };
+            // A page that plays a sound without saying what it is (a notification, an ad) isn't music.
+            if !track.title.is_empty() {
+                return Some(track);
+            }
+        }
+        None
+    }
+}
+
+#[cfg(target_os = "linux")]
+struct Music(Option<zbus::blocking::Connection>);
+
+#[cfg(target_os = "linux")]
+impl Music {
+    fn new() -> Self {
+        Music(None)
+    }
+    fn playing(&mut self) -> Option<Track> {
+        if self.0.is_none() {
+            self.0 = zbus::blocking::Connection::session().ok();
+        }
+        mpris::playing(self.0.as_ref()?)
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+struct Music;
+
+#[cfg(not(target_os = "linux"))]
+impl Music {
+    fn new() -> Self {
+        Music
+    }
+    fn playing(&mut self) -> Option<Track> {
+        None
+    }
 }
 
 // ---------- X11 ----------
@@ -560,6 +700,7 @@ pub fn run(dir: PathBuf, config: impl Fn() -> Option<Config>, nudge: impl Fn(&st
     let mut read_at = 0u64;
     let mut minute: Option<Minute> = None;
     let mut breaks = Breaks::default();
+    let mut music = Music::new();
     let mut last_tick = now_s();
     loop {
         let now = now_s();
@@ -603,10 +744,13 @@ pub fn run(dir: PathBuf, config: impl Fn() -> Option<Config>, nudge: impl Fn(&st
         }
         let mic = mic_holders();
         let browser_call = mic.iter().any(|m| BROWSERS.iter().any(|b| m.contains(b)));
-        if let Some(look) = sampler.look(browser_call) {
+        let track = if s.music { music.playing() } else { None };
+        // A browser names its call, or the site it plays from, by its windows' titles.
+        let want_titles = browser_call || track.as_ref().is_some_and(Track::in_browser);
+        if let Some(look) = sampler.look(want_titles) {
             // Watching something counts as being there: checked only once input stops counting.
             let playing = look.idle_ms >= u64::from(s.idle_minutes) * 60_000 && plays(look.pid, &processes());
-            minute.get_or_insert_with(|| Minute::new(start)).add(&look, &mic, playing);
+            minute.get_or_insert_with(|| Minute::new(start)).add(&look, &mic, playing, track.as_ref());
         }
         std::thread::sleep(TICK);
     }
@@ -628,12 +772,12 @@ mod tests {
     #[test]
     fn a_minute_is_active_idle_or_locked() {
         let mut m = Minute::new(60);
-        m.add(&look("code", 400_000), &[], false);
+        m.add(&look("code", 400_000), &[], false, None);
         assert_eq!(m.sample(5, true).unwrap().state, "idle");
-        m.add(&look("code", 1_000), &[], false);
+        m.add(&look("code", 1_000), &[], false, None);
         assert_eq!(m.sample(5, true).unwrap().state, "active");
         let mut call = Minute::new(60);
-        call.add(&look("firefox", 900_000), &["discord".into()], false);
+        call.add(&look("firefox", 900_000), &["discord".into()], false, None);
         assert_eq!(call.sample(5, true).unwrap().state, "active");
         let mut locked = Minute::new(60);
         locked.add(
@@ -643,6 +787,7 @@ mod tests {
             },
             &[],
             false,
+            None,
         );
         assert_eq!(locked.sample(5, true).unwrap().state, "locked");
         assert!(Minute::new(60).sample(5, true).is_none());
@@ -651,12 +796,39 @@ mod tests {
     #[test]
     fn the_app_most_in_front_wins_and_titles_stay_home() {
         let mut m = Minute::new(120);
-        m.add(&look("firefox", 0), &[], false);
-        m.add(&look("code", 0), &[], false);
-        m.add(&look("code", 0), &[], false);
+        m.add(&look("firefox", 0), &[], false, None);
+        m.add(&look("code", 0), &[], false, None);
+        m.add(&look("code", 0), &[], false, None);
         let s = m.sample(5, false).unwrap();
         assert_eq!((s.app.as_str(), s.title.as_str(), s.t), ("code", "", 120));
         assert_eq!(m.sample(5, true).unwrap().title, "code window");
+    }
+
+    #[test]
+    fn the_track_most_played_goes_and_stays_home_past_plain_http() {
+        let song = |title: &str| Track {
+            player: "spotify".into(),
+            title: title.into(),
+            artist: "Massive Attack".into(),
+            url: String::new(),
+        };
+        let mut m = Minute::new(60);
+        m.add(&look("code", 0), &[], false, Some(&song("Angel")));
+        m.add(&look("code", 0), &[], false, Some(&song("Teardrop")));
+        m.add(&look("code", 0), &[], false, Some(&song("Teardrop")));
+        m.add(&look("code", 0), &[], false, None);
+        assert_eq!(m.sample(5, true).unwrap().music, Some(song("Teardrop")));
+        let hidden = m.sample(5, false).unwrap().music.unwrap();
+        assert_eq!(
+            (hidden.player.as_str(), hidden.title.as_str(), hidden.artist.as_str()),
+            ("spotify", "", "")
+        );
+        let mut quiet = Minute::new(60);
+        quiet.add(&look("code", 0), &[], false, None);
+        assert_eq!(quiet.sample(5, true).unwrap().music, None);
+        // Samples buffered by an older app still load.
+        let old: Sample = serde_json::from_str(r#"{"t":60,"state":"active","app":"code","title":"","cwd":"","mic":[],"titles":[]}"#).unwrap();
+        assert_eq!(old.music, None);
     }
 
     #[test]

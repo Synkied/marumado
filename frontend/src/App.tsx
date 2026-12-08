@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Appearance } from './components/Appearance'
 import { CountBadge } from './components/CountBadge'
 import { Dial } from './components/Dial'
@@ -128,10 +128,75 @@ function Vitals() {
   )
 }
 
-/** Your work, as small dials in the top bar, one click from anywhere: Agents, Tasks, Usage, Projects and URLs. The agents'
+/** Your work, as small dials in the top bar, one click from anywhere: Agents, Tasks, Usage and Rhythm. The agents'
     dial carries a count of what waits on you there (an agent's question or approval, a plan's step waiting for your
-    go) and opens the first agent waiting on you, to answer it in its conversation; otherwise the Agents page. */
-const WORK: ModuleId[] = ['agents', 'tasks', 'usage', 'projects', 'urls']
+    go) and opens the first agent waiting on you, to answer it in its conversation; otherwise the Agents page. The
+    pages looked at less often (Projects, URLs) wait behind the ⋯ key at the end of the strip. */
+const WORK: ModuleId[] = ['agents', 'tasks', 'usage', 'rhythm']
+const MORE: ModuleId[] = ['projects', 'urls']
+
+/** The ⋯ key: the pages that don't need a dial of their own, each with its reading. It takes the alarm pen when one of
+    them has a fault (a URL down), and the graphite of the open key when one of them is open. */
+function MoreMenu({ active, summaries }: { active?: ModuleId; summaries: ReturnType<typeof useSummaries> }) {
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const fault = MORE.some((id) => summaries[id]?.fault)
+  const here = !!active && MORE.includes(active)
+
+  useEffect(() => {
+    if (!open) return
+    const away = (e: PointerEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false)
+    }
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
+    document.addEventListener('pointerdown', away)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('pointerdown', away)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [open])
+
+  return (
+    <div className="more" ref={box}>
+      <button
+        className={`more__key${here ? ' is-active' : ''}${fault ? ' is-fault' : ''}`}
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        title={MORE.map((id) => meta(id).label).join(', ')}
+      >
+        <Icon name="more" size={20} />
+        {fault && <span className="more__dot" aria-hidden="true" />}
+        <span className="sr-only">More pages{fault ? ', something needs you' : ''}</span>
+      </button>
+      {open && (
+        <div className="more__menu" role="menu" aria-label="More pages">
+          {MORE.map((id) => {
+            const s = summaries[id]
+            const m = meta(id)
+            const reading = [s?.value !== '—' && s?.value, s?.caption].filter(Boolean).join(' · ')
+            return (
+              <a
+                key={id}
+                role="menuitem"
+                className={`more__item mod-${id}${active === id ? ' is-active' : ''}${s?.fault ? ' is-fault' : ''}`}
+                href={`#/m/${id}`}
+                aria-current={active === id ? 'page' : undefined}
+                onClick={() => setOpen(false)}
+              >
+                <Icon name={m.icon} size={18} />
+                <span className="more__label">{m.label}</span>
+                {reading && <span className="more__reading">{reading}</span>}
+              </a>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}
 
 function WorkDials({ active }: { active?: ModuleId }) {
   const summaries = useSummaries()
@@ -171,6 +236,7 @@ function WorkDials({ active }: { active?: ModuleId }) {
           </a>
         )
       })}
+      <MoreMenu active={active} summaries={summaries} />
       <TopPets />
     </nav>
   )

@@ -794,7 +794,7 @@ def rhythm_samples(request):
 
 @api_view(['GET', 'PUT'])
 def rhythm_settings(request):
-    """GET: whether rhythm is on, its settings, the labels added before, the last sample. PUT {enabled?, late_hour?,
+    """GET: whether rhythm is on, its settings, the labels added before, the last sample. PUT {enabled?, music?, late_hour?,
     break_minutes?, idle_minutes?}."""
     if request.method == 'PUT':
         if not _small_body(request, 64 * 1024):
@@ -813,6 +813,18 @@ def rhythm_day(request):
         return Response(rhythm.day(request.query_params.get('date', ''), request.query_params.get('tz', '')))
     except ValueError:
         return Response({'detail': 'Dates are YYYY-MM-DD.'}, status=400)
+
+
+@api_view(['DELETE'])
+def rhythm_music(request):
+    """Forget what you listened to: every track, artist and source rhythm kept (core/rhythm.py)."""
+    return Response({'forgotten': rhythm.forget_music()})
+
+
+@api_view(['GET'])
+def rhythm_today(request):
+    """The top bar's dial: minutes at the PC so far today, per hour, in the time zone `?tz=` (core/rhythm.py)."""
+    return Response(rhythm.today(request.query_params.get('tz', '')))
 
 
 @api_view(['GET'])

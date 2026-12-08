@@ -4,7 +4,8 @@ import { downsample, niceMax } from '../lib/chart'
 import type { HistoryPoint } from '../lib/types'
 import type { ModuleId } from '../lib/hub'
 import { VIEW_OF } from '../lib/route'
-import { useHub } from '../lib/hub'
+import { TIME_ZONE, useHub } from '../lib/hub'
+import { usePoll } from '../lib/usePoll'
 import { useMachines } from '../lib/machines'
 import { usageDays } from '../lib/usageDays'
 
@@ -91,11 +92,42 @@ function latencyTrace(series: (number | null)[][]): Chart {
   return { kind: 'trace', values: values.map((v) => (v == null ? null : v / top)), span: `${n} min` }
 }
 
+/** `GET rhythm/today`: your minutes at the PC so far today, for the top bar's dial. */
+type RhythmToday = { enabled: false } | { enabled: true; present: number; hours: [number, number][]; first: number | null; late: boolean; here: boolean; call: string | null }
+
+/** Time at the PC as the dial says it: 45m, 5.2h, 11h. */
+const hoursAt = (min: number) => (min < 60 ? `${min}m` : min < 600 ? `${(min / 60).toFixed(1)}h` : `${Math.round(min / 60)}h`)
+
+const HOUR_MS = 3_600_000
+
+function rhythmSummary(t: RhythmToday | undefined): Summary | null {
+  if (!t) return null
+  if (!t.enabled) return { value: 'OFF', fraction: null, caption: 'turned off', fault: false, off: true }
+  const now = Date.now()
+  // Of the time since the day started, how much was at the PC.
+  const since = t.first ? Math.max(1, Math.round((now - t.first) / 60_000)) : 0
+  const byHour = new Map(t.hours)
+  const thisHour = now - (now % HOUR_MS)
+  const first = t.first ? new Date(t.first).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : null
+  return {
+    value: hoursAt(t.present),
+    fraction: since ? Math.min(1, t.present / since) : 0,
+    caption: t.call ? `in a ${t.call} call` : t.here ? 'at the PC' : first ? `away · since ${first}` : 'not here yet',
+    fault: false,
+    quiet: !t.here,
+    busy: t.here,
+    subject: first ? `${hoursAt(t.present)} at the PC since ${first}${t.late ? ' · late night' : ''}` : undefined,
+    // Minutes at the PC in each of the last 12 hours, as ticks round the rim.
+    chart: { kind: 'ticks', values: Array.from({ length: 12 }, (_, i) => byHour.get(thisHour - (11 - i) * HOUR_MS) ?? 0), span: '12 h' },
+  }
+}
+
 /** One dial's worth of state for every module. */
 export function useSummaries(): Record<ModuleId, Summary | null> {
   const { system, history, projects, agents, tasks, alerts, usage } = useHub()
   const { machines } = useMachines()
   const faulty = new Set(alerts.map((a) => a.module))
+  const rhythmToday = usePoll<RhythmToday>(`rhythm/today?tz=${encodeURIComponent(TIME_ZONE)}`, 60_000).data
 
   const code = projects?.filter((p) => p.kind === 'project')
   let projectsSum: Summary | null = null
@@ -239,5 +271,5 @@ export function useSummaries(): Record<ModuleId, Summary | null> {
     }
   }
 
-  return { tasks: tasksSum, machines: machinesSum, momentum: null, skills: null, agents: agentsSum, projects: projectsSum, machine: machineSum, urls: urlsSum, ports: null, docker: null, processes: null, security: null, usage: usageSum, rhythm: null }
+  return { tasks: tasksSum, machines: machinesSum, momentum: null, skills: null, agents: agentsSum, projects: projectsSum, machine: machineSum, urls: urlsSum, ports: null, docker: null, processes: null, security: null, usage: usageSum, rhythm: rhythmSummary(rhythmToday) }
 }

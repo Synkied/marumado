@@ -344,6 +344,11 @@ class RhythmMinute(models.Model):
     category = models.CharField(max_length=20, blank=True, default='')
     project = models.ForeignKey(Project, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
     call = models.CharField(max_length=40, blank=True, default='')
+    # What played this minute (Spotify, YouTube…), only while "what you listen to" is on in rhythm's settings: the
+    # source, the track (or video) and its artist (or channel). Summed by hour without the track after 30 days.
+    music = models.CharField(max_length=40, blank=True, default='')
+    track = models.CharField(max_length=300, blank=True, default='')
+    artist = models.CharField(max_length=300, blank=True, default='')
 
     class Meta:
         ordering = ['t']

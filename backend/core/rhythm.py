@@ -53,10 +53,12 @@ MAX_PATTERN = 200
 MAX_EDITS = 5000
 MAX_EDIT_SPAN = timedelta(days=7)
 MAX_WEEKS = 52
+TOP_MUSIC = 20  # artists and tracks listed for a day, and artists kept for an hour
 CATEGORIES = ['code', 'chat', 'meeting', 'browsing', 'games', 'media', 'other']
 STATES = {RhythmMinute.ACTIVE, RhythmMinute.IDLE, RhythmMinute.LOCKED}
 
-DEFAULTS = {'enabled': False, 'late_hour': 23, 'break_minutes': 90, 'idle_minutes': 5}
+DEFAULTS = {'enabled': False, 'music': False, 'late_hour': 23, 'break_minutes': 90, 'idle_minutes': 5}
+SWITCHES = ('enabled', 'music')  # music: keep what you listen to (track, artist, source)
 LIMITS = {'late_hour': (0, 23), 'break_minutes': (0, 600), 'idle_minutes': (1, 60)}  # break 0: no nudge
 
 BROWSERS = 'firefox|chrome|chromium|brave|vivaldi|opera|edge|librewolf|zen'
@@ -97,14 +99,15 @@ def enabled() -> bool:
 
 
 def save_settings(data: dict) -> dict:
-    """{enabled?, late_hour?, break_minutes?, idle_minutes?}: keep those given."""
+    """{enabled?, music?, late_hour?, break_minutes?, idle_minutes?}: keep those given."""
     if not isinstance(data, dict):
         raise ValueError('Expected an object.')
     out = settings()
-    if 'enabled' in data:
-        if not isinstance(data['enabled'], bool):
-            raise ValueError('enabled is true or false.')
-        out['enabled'] = data['enabled']
+    for k in SWITCHES:
+        if k in data:
+            if not isinstance(data[k], bool):
+                raise ValueError(f'{k} is true or false.')
+            out[k] = data[k]
     for k, (lo, hi) in LIMITS.items():
         if k in data:
             v = data[k]
@@ -237,6 +240,27 @@ def match(sample: dict, rule_list: list[dict], projects) -> dict:
     return {'app': app[:80], 'category': category or ('other' if app else ''), 'project': project, 'call': call}
 
 
+def music_source(player: str, url: str, titles: list[str]) -> str:
+    """Where a track plays from: Spotify, YouTube Music, YouTube, else the player's name (a browser on another site,
+    VLC…). A browser doesn't say which site plays, so its URL is used when it gives one, else the windows' titles."""
+    player = player.lower()
+    if 'spotify' in player:
+        return 'Spotify'
+    if _hits(BROWSERS, player):
+        for text in [url, *titles]:
+            low = text.lower()
+            if 'music.youtube' in low or 'youtube music' in low:
+                return 'YouTube Music'
+            if 'youtube' in low or 'youtu.be' in low:
+                return 'YouTube'
+            if 'soundcloud' in low:
+                return 'SoundCloud'
+            if 'deezer' in low:
+                return 'Deezer'
+    name = player.split('.')[0]
+    return name[:1].upper() + name[1:40] if name else 'Music'
+
+
 # ---------------------------------------------------------------- samples in
 
 def _minute(dt: datetime) -> datetime:
@@ -260,7 +284,13 @@ def _clean(raw) -> dict | None:
         at = _minute(datetime.fromtimestamp(t, timezone.utc))
     except (OverflowError, OSError, ValueError):
         return None
+    music = raw.get('music') if isinstance(raw.get('music'), dict) else None
+    if music is not None:
+        music = {'player': _text(music.get('player'), 80), 'title': _text(music.get('title')),
+                 'artist': _text(music.get('artist')), 'url': _text(music.get('url'), 1000)}
+        music = music if music['player'] else None
     return {
+        'music': music,
         't': at, 'state': state, 'app': _text(raw.get('app')), 'title': _text(raw.get('title')),
         'cwd': _text(raw.get('cwd'), 1000), 'mic': [m[:80] for m in mic[:10] if isinstance(m, str) and m],
         'titles': [_text(x) for x in titles[:MAX_TITLES] if isinstance(x, str)],
@@ -268,19 +298,25 @@ def _clean(raw) -> dict | None:
 
 
 def ingest(samples, now: datetime | None = None) -> int:
-    """Keep what the desktop app sensed: a list of {t (epoch seconds), state, app, title, cwd, mic [...], titles [...]}.
-    A minute sent again replaces the one kept. Returns how many were kept."""
+    """Keep what the desktop app sensed: a list of {t (epoch seconds), state, app, title, cwd, mic [...], titles [...],
+    music: {player, title, artist, url} | null}. The music is kept only while it is turned on in the settings; the
+    URL, like the titles, only names the source. A minute sent again replaces the one kept. Returns how many were
+    kept."""
     if not isinstance(samples, list) or len(samples) > MAX_SAMPLES:
         raise ValueError(f'Samples are a list of at most {MAX_SAMPLES}.')
     now = now or datetime.now(timezone.utc)
     earliest, latest = max(now - EARLIEST, _cutoff(now)), now + 2 * MINUTE
     rule_list, projects = rules(), _projects()
+    music_on = settings()['music']
     kept = {}
     for raw in samples:
         s = _clean(raw)
         if s is None or not earliest <= s['t'] <= latest:
             continue
-        kept[s['t']] = {'state': s['state'], **match(s, rule_list, projects)}
+        m = s['music'] if music_on else None
+        kept[s['t']] = {'state': s['state'], **match(s, rule_list, projects),
+                        'music': music_source(m['player'], m['url'], s['titles']) if m else '',
+                        'track': m['title'] if m else '', 'artist': m['artist'] if m else ''}
     with transaction.atomic():
         for t, fields in kept.items():
             fields['project_id'] = fields.pop('project')
@@ -379,7 +415,7 @@ def labels() -> list[str]:
 
 def _row(m: RhythmMinute) -> dict:
     return {'t': m.t, 'state': m.state, 'app': m.app, 'category': m.category, 'project': m.project_id,
-            'call': m.call, 'edit': None}
+            'call': m.call, 'music': m.music, 'track': m.track, 'artist': m.artist, 'edit': None}
 
 
 def _resolve(start: datetime, end: datetime) -> tuple[dict[datetime, dict], list[RhythmEdit]]:
@@ -407,7 +443,8 @@ def _resolve(start: datetime, end: datetime) -> tuple[dict[datetime, dict], list
             t = a
             while t < b:
                 rows[t] = {'t': t, 'state': RhythmMinute.ACTIVE, 'app': e.label, 'category': e.category or 'other',
-                           'project': e.project_id, 'call': '' if e.call.lower() == 'none' else e.call, 'edit': e.id}
+                           'project': e.project_id, 'call': '' if e.call.lower() == 'none' else e.call,
+                           'music': '', 'track': '', 'artist': '', 'edit': e.id}
                 t += MINUTE
     return rows, edits
 
@@ -443,8 +480,9 @@ def _agents(start: datetime, end: datetime) -> dict[datetime, tuple[int, int]]:
 
 def figures(rows: list[dict], agents: dict, zone, day: date, late_hour: int) -> dict:
     """What a day adds up to: minutes by state, app, category, project and call; when it started and ended; whether
-    it ran late; its focus blocks; and the agents against the owner."""
+    it ran late; its focus blocks; the agents against the owner; and what played (by source, artist and track)."""
     states, apps, categories, projects, calls = Counter(), Counter(), Counter(), Counter(), Counter()
+    music, artists, tracks = Counter(), Counter(), Counter()
     for r in rows:
         states[r['state']] += 1
         if _here(r):
@@ -454,6 +492,12 @@ def figures(rows: list[dict], agents: dict, zone, day: date, late_hour: int) -> 
                 projects[str(r['project'])] += 1
         if r['call']:
             calls[r['call']] += 1
+        if r['music']:
+            music[r['music']] += 1
+            if r['artist']:
+                artists[r['artist']] += 1
+            if r['track']:
+                tracks[(r['track'], r['artist'], r['music'])] += 1
     present = [r['t'] for r in rows if _here(r)]
     first, last = (present[0], present[-1]) if present else (None, None)
     late = False
@@ -474,6 +518,8 @@ def figures(rows: list[dict], agents: dict, zone, day: date, late_hour: int) -> 
         'projects': dict(projects.most_common()), 'calls': dict(calls.most_common()),
         'first': _ms(first) if first else None, 'last': _ms(last + MINUTE) if last else None, 'late': late,
         'focus': focus_blocks(rows), 'agents': you,
+        'music': dict(music.most_common()), 'artists': dict(artists.most_common(TOP_MUSIC)),
+        'tracks': [{'title': t, 'artist': a, 'source': src, 'minutes': n} for (t, a, src), n in tracks.most_common(TOP_MUSIC)],
     }
 
 
@@ -506,7 +552,7 @@ def focus_blocks(rows: list[dict]) -> list[dict]:
 
 def _out(r: dict) -> dict:
     return {'t': _ms(r['t']), 'state': r['state'], 'app': r['app'], 'category': r['category'], 'project': r['project'],
-            'call': r['call'], 'edit': r['edit']}
+            'call': r['call'], 'music': r['music'], 'track': r['track'], 'artist': r['artist'], 'edit': r['edit']}
 
 
 def current_day(zone, now: datetime | None = None) -> date:
@@ -546,8 +592,25 @@ def day(day_str: str = '', tz: str = '', now: datetime | None = None) -> dict:
     }
 
 
+def today(tz: str = '', now: datetime | None = None) -> dict:
+    """For the top bar's dial, light enough to poll each minute: whether rhythm is on, the minutes at the PC so far
+    today, per clock hour (`hours`: [[hour's start ms, minutes]], oldest first), when the day started, whether it
+    runs late, and whether you are at the PC now."""
+    if not enabled():
+        return {'enabled': False}
+    now = now or datetime.now(timezone.utc)
+    d = day('', tz, now)
+    present = [m['t'] for m in d['minutes'] if m['state'] == RhythmMinute.ACTIVE or m['call']]
+    hours = Counter(t - t % 3_600_000 for t in present)
+    last = d['minutes'][-1] if d['minutes'] else None
+    here_now = bool(last) and _ms(now) - last['t'] <= 2 * 60_000 and (last['state'] == RhythmMinute.ACTIVE or bool(last['call']))
+    return {'enabled': True, 'day': d['day'], 'present': len(present), 'hours': [list(h) for h in sorted(hours.items())],
+            'first': d['figures']['first'], 'late': d['figures']['late'], 'here': here_now,
+            'call': (last or {}).get('call') if here_now else None}
+
+
 def hour_figures(hours: list[RhythmHour], zone, the_day: date, late_hour: int) -> dict:
-    total = {k: Counter() for k in ('states', 'apps', 'categories', 'projects', 'calls')}
+    total = {k: Counter() for k in ('states', 'apps', 'categories', 'projects', 'calls', 'music', 'artists')}
     you = Counter()
     present = []
     for h in hours:
@@ -557,7 +620,8 @@ def hour_figures(hours: list[RhythmHour], zone, the_day: date, late_hour: int) -
         if (h.data.get('states') or {}).get('active') or h.data.get('calls'):
             present.append(h.t)
     late = bool(present) and ((present[-1] + HOUR).astimezone(zone).hour >= late_hour)
-    return {**{k: dict(v.most_common()) for k, v in total.items()},
+    total['artists'] = Counter(dict(total['artists'].most_common(TOP_MUSIC)))
+    return {**{k: dict(v.most_common()) for k, v in total.items()}, 'tracks': [],
             'first': _ms(present[0]) if present else None, 'last': _ms(present[-1] + HOUR) if present else None,
             'late': late, 'focus': [], 'agents': {k: you.get(k, 0) for k in ('waiting_away', 'waiting_here', 'working_away')}}
 
@@ -614,7 +678,7 @@ def weeks(n: int = 8, tz: str = '', now: datetime | None = None) -> dict:
 # ---------------------------------------------------------------- compaction
 
 def _sum_hour(rows: list[dict], agents: dict) -> dict:
-    data = {k: Counter() for k in ('states', 'apps', 'categories', 'projects', 'calls', 'agents')}
+    data = {k: Counter() for k in ('states', 'apps', 'categories', 'projects', 'calls', 'agents', 'music', 'artists')}
     by_t = {r['t']: r for r in rows}
     for r in rows:
         data['states'][r['state']] += 1
@@ -625,6 +689,11 @@ def _sum_hour(rows: list[dict], agents: dict) -> dict:
                 data['projects'][str(r['project'])] += 1
         if r['call']:
             data['calls'][r['call']] += 1
+        if r['music']:
+            data['music'][r['music']] += 1
+            if r['artist']:
+                data['artists'][r['artist']] += 1
+    data['artists'] = Counter(dict(data['artists'].most_common(TOP_MUSIC)))
     for t, (working, waiting) in agents.items():
         r = by_t.get(t)
         here = r is not None and _here(r)
@@ -671,6 +740,18 @@ def compact(now: datetime | None = None) -> int:
         RhythmEdit.objects.filter(end__lte=cutoff).delete()
         RhythmEdit.objects.filter(start__lt=cutoff).update(start=cutoff)
         return written
+
+
+def forget_music() -> int:
+    """Drop everything kept about what you listened to: the minutes' tracks, and the hours' sources and artists.
+    Returns how many minutes and hours held some."""
+    with _lock, transaction.atomic():
+        n = RhythmMinute.objects.exclude(music='', track='', artist='').update(music='', track='', artist='')
+        for h in RhythmHour.objects.filter(data__has_any_keys=['music', 'artists']):
+            h.data = {k: v for k, v in h.data.items() if k not in ('music', 'artists')}
+            h.save(update_fields=['data'])
+            n += 1
+    return n
 
 
 def status() -> dict:

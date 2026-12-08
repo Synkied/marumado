@@ -154,11 +154,117 @@
 }
 
 .work__face .dial__face {
-  --dial-size: 34px;
+  --dial-size: 38px;
 }
 
+/* The reading fills the face: at this size it is the dial's whole point. */
 .work__face .dial__value {
-  font-size: 24cqi;
+  font-size: 31cqi;
+  font-weight: var(--weight-strong);
+  letter-spacing: -0.06em;
+}
+
+/* The ⋯ key at the end of the strip, and the pages behind it. */
+.more {
+  position: relative;
+  flex: none;
+  align-self: stretch;
+  display: flex;
+}
+
+.more__key {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background-color var(--dur-quick) ease-out, color var(--dur-quick) ease-out;
+}
+
+.more__key:hover,
+.more__key[aria-expanded='true'] {
+  background: var(--well);
+  color: var(--ink);
+}
+
+.more__key.is-active {
+  background: var(--solid);
+  color: var(--on-solid);
+}
+
+.more__dot {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 8px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--signal);
+}
+
+.more__menu {
+  position: absolute;
+  top: calc(100% + var(--sp-4));
+  right: 0;
+  z-index: 1050;
+  display: grid;
+  gap: var(--sp-1);
+  min-width: 16rem;
+  padding: var(--sp-3);
+  border-radius: var(--radius-lg);
+  background: var(--ground-raised);
+  box-shadow: var(--shadow-float), var(--shadow-panel);
+  animation: appearance-in var(--dur-base) var(--ease) 1;
+}
+
+.more__item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-3) var(--sp-4);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  text-decoration: none;
+  font-size: var(--text-md);
+}
+
+.more__item svg {
+  color: var(--mod);
+}
+
+.more__item:hover {
+  background: var(--well);
+}
+
+.more__item.is-active {
+  background: var(--solid);
+  color: var(--on-solid);
+}
+
+.more__item.is-active svg,
+.more__item.is-active .more__reading {
+  color: var(--on-solid);
+}
+
+.more__label {
+  font-weight: var(--weight-strong);
+}
+
+.more__reading {
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.more__item.is-fault .more__reading {
+  color: var(--signal-text);
 }
 
 .cell.work__cell .cell__label {
@@ -2674,6 +2780,12 @@ button.chip:disabled {
   }
   .cell.work__cell .cell__label {
     font-size: var(--text-2xs);
+  }
+  .more {
+    align-self: center;
+  }
+  .more__key {
+    height: 40px;
   }
   .side {
     padding: var(--sp-8) var(--sp-7) var(--sp-14);
