@@ -228,7 +228,7 @@ class ApiTests(TestCase):
         anon = APIClient()
         for method, url in (('get', '/api/rhythm/day'), ('get', '/api/rhythm/today'), ('get', '/api/rhythm/weeks'), ('get', '/api/rhythm/settings'),
                             ('get', '/api/rhythm/rules'), ('post', '/api/rhythm/samples'), ('post', '/api/rhythm/edits'),
-                            ('delete', '/api/rhythm/edits/1'), ('delete', '/api/rhythm/music')):
+                            ('delete', '/api/rhythm/edits/1'), ('get', '/api/rhythm/music'), ('delete', '/api/rhythm/music')):
             self.assertIn(getattr(anon, method)(url).status_code, (401, 403), url)
 
     def test_off_until_turned_on(self):
@@ -259,6 +259,8 @@ class ApiTests(TestCase):
         self.assertEqual(self.api.delete(f'/api/rhythm/edits/{r.json()["id"]}').status_code, 404)
         self.assertEqual(self.api.get('/api/rhythm/day?date=nope').status_code, 400)
         self.assertEqual(self.api.get('/api/rhythm/weeks?weeks=x').status_code, 400)
+        self.assertEqual(self.api.get('/api/rhythm/music?days=x').status_code, 400)
+        self.assertEqual(self.api.get('/api/rhythm/music?days=30&tz=UTC').json()['days'], 30)
 
 
 class MusicTests(TestCase):
@@ -298,6 +300,25 @@ class MusicTests(TestCase):
         self.assertEqual(rhythm.forget_music(), 3)
         self.assertFalse(RhythmMinute.objects.exclude(music='', track='', artist='').exists())
         self.assertNotIn('music', RhythmHour.objects.get().data)
+
+    def test_listening(self):
+        rhythm.save_settings({'music': True})
+        other = {'player': 'spotify', 'title': 'Angel', 'artist': 'Massive Attack', 'url': ''}
+        # Teardrop, a pause of 1 min (still one play), Angel, then Teardrop again after a long pause.
+        rhythm.ingest(minutes(at(12), 4, music=self.SONG) + minutes(at(12, 5), 2, music=self.SONG)
+                      + minutes(at(12, 7), 3, music=other) + minutes(at(14, 56), 4, music=self.SONG), now=NOW)
+        rhythm.ingest(minutes(at(20, day=7), 6, music=other), now=NOW)
+        out = rhythm.listening(7, 'UTC', now=NOW)
+        self.assertEqual(out['total'], 19)
+        self.assertEqual(out['sources'], {'Spotify': 19})
+        self.assertEqual(out['artists'], [{'name': 'Massive Attack', 'minutes': 19}])
+        self.assertEqual([(t['title'], t['minutes'], t['plays']) for t in out['tracks']], [('Teardrop', 10, 2), ('Angel', 9, 2)])
+        self.assertEqual([(p['title'], p['minutes']) for p in out['plays']], [('Teardrop', 4), ('Angel', 3), ('Teardrop', 6), ('Angel', 6)])
+        self.assertEqual(out['now']['title'], 'Teardrop')
+        self.assertEqual([d['minutes'] for d in out['by_day']][-2:], [6, 13])
+        self.assertEqual(out['by_hour'][12], 9)
+        self.assertEqual(rhythm.listening(1, 'UTC', now=NOW)['total'], 13)
+        self.assertIsNone(rhythm.listening(1, 'UTC', now=NOW + timedelta(hours=1))['now'])
 
     def test_bad_music_is_dropped(self):
         rhythm.save_settings({'music': True})

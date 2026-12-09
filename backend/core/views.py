@@ -815,9 +815,16 @@ def rhythm_day(request):
         return Response({'detail': 'Dates are YYYY-MM-DD.'}, status=400)
 
 
-@api_view(['DELETE'])
+@api_view(['GET', 'DELETE'])
 def rhythm_music(request):
-    """Forget what you listened to: every track, artist and source rhythm kept (core/rhythm.py)."""
+    """GET: what you listened to over the last `?days=` days (7 by default, 366 at most), in the time zone `?tz=`.
+    DELETE: forget what you listened to: every track, artist and source rhythm kept (core/rhythm.py)."""
+    if request.method == 'GET':
+        try:
+            n = int(request.query_params.get('days', '7'))
+        except ValueError:
+            return Response({'detail': 'days is a number.'}, status=400)
+        return Response(rhythm.listening(n, request.query_params.get('tz', '')))
     return Response({'forgotten': rhythm.forget_music()})
 
 

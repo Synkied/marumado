@@ -675,6 +675,88 @@ def weeks(n: int = 8, tz: str = '', now: datetime | None = None) -> dict:
     return {'tz': str(zone), 'days': [{'day': k.isoformat(), **v} for k, v in sorted(days.items())]}
 
 
+MAX_LISTEN_DAYS = 366
+TOP_LISTEN = 100  # artists and tracks listed for a span
+MAX_PLAYS = 1000  # plays listed for a span, newest first
+PLAY_GAP = 2 * MINUTE  # a pause this long or shorter keeps a track one play
+
+
+def listening(n_days: int = 7, tz: str = '', now: datetime | None = None) -> dict:
+    """What you listened to over the last `n_days` calendar days (today included) in the time zone `tz`: minutes in
+    all, by source, artist and track, by day and by hour of the day; the plays (a track heard with no pause over
+    PLAY_GAP), newest first; and what plays now. Tracks and plays only while minutes are kept (`cutoff`); before it,
+    the hours' sources and artists."""
+    n = max(1, min(int(n_days), MAX_LISTEN_DAYS))
+    zone = daily._zone(tz)
+    now = now or datetime.now(timezone.utc)
+    today = now.astimezone(zone).date()
+    first_day = today - timedelta(days=n - 1)
+    start, end = _midnight(first_day, zone), _midnight(today + timedelta(days=1), zone)
+    cutoff = _cutoff(now)
+    sources, artists = Counter(), Counter()
+    days = {first_day + timedelta(days=i): Counter() for i in range(n)}
+    hours = [0] * 24
+
+    def count(t: datetime, by: dict):
+        local = t.astimezone(zone)
+        sources.update(by)
+        if local.date() in days:
+            days[local.date()].update(by)
+        hours[local.hour] += sum(by.values())
+
+    for h in RhythmHour.objects.filter(t__gte=start, t__lt=min(end, cutoff)):
+        if h.data.get('music'):
+            count(h.t, h.data['music'])
+            artists.update(h.data.get('artists') or {})
+
+    rows, _ = _resolve(max(start, cutoff), end)
+    tracks: dict[tuple, dict] = {}
+    plays: list[dict] = []
+    for t in sorted(rows):
+        r = rows[t]
+        if not r['music']:
+            continue
+        count(t, {r['music']: 1})
+        if r['artist']:
+            artists[r['artist']] += 1
+        key = (r['track'], r['artist'], r['music'])
+        last = plays[-1] if plays else None
+        if last and last['key'] == key and t - last['end'] <= PLAY_GAP:
+            last['end'], last['minutes'] = t + MINUTE, last['minutes'] + 1
+        else:
+            last = {'key': key, 'start': t, 'end': t + MINUTE, 'minutes': 1}
+            plays.append(last)
+            if r['track']:
+                tracks.setdefault(key, {'minutes': 0, 'plays': 0, 'last': t})['plays'] += 1
+        if r['track']:
+            tr = tracks[key]
+            tr['minutes'] += 1
+            tr['last'] = t
+
+    def play(p: dict) -> dict:
+        title, artist, source = p['key']
+        return {'start': _ms(p['start']), 'end': _ms(p['end']), 'minutes': p['minutes'], 'title': title, 'artist': artist,
+                'source': source}
+
+    now_playing = plays[-1] if plays and now - plays[-1]['end'] <= PLAY_GAP else None
+    ranked = sorted(tracks.items(), key=lambda kv: (-kv[1]['minutes'], -kv[1]['plays']))
+    return {
+        'tz': str(zone), 'days': n, 'start': _ms(start), 'end': _ms(end), 'cutoff': _ms(cutoff),
+        'total': sum(sources.values()),
+        'sources': dict(sources.most_common()),
+        'artists': [{'name': a, 'minutes': m} for a, m in artists.most_common(TOP_LISTEN)],
+        'artist_count': len(artists),
+        'tracks': [{'title': t, 'artist': a, 'source': s, 'minutes': v['minutes'], 'plays': v['plays'], 'last': _ms(v['last'])}
+                   for (t, a, s), v in ranked[:TOP_LISTEN]],
+        'track_count': len(tracks),
+        'by_day': [{'day': d.isoformat(), 'minutes': sum(c.values()), 'sources': dict(c.most_common())} for d, c in sorted(days.items())],
+        'by_hour': hours,
+        'plays': [play(p) for p in reversed(plays[-MAX_PLAYS:])],
+        'play_count': len(plays),
+        'now': play(now_playing) if now_playing else None,
+    }
+
+
 # ---------------------------------------------------------------- compaction
 
 def _sum_hour(rows: list[dict], agents: dict) -> dict:

@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import { Icon } from '../components/Icon'
 import { api } from '../lib/api'
-import { TIME_ZONE, useHub } from '../lib/hub'
+import { useHub } from '../lib/hub'
 import { Secret, useStreaming } from '../lib/streaming'
 import { toast } from '../lib/toast'
 import { usePoll } from '../lib/usePoll'
 import { SheetHead } from './sheetHead'
+import { ListeningView } from './rhythmListening'
+import { clock, hm, message, TZ, type Settings } from './rhythmUtil'
 import './rhythm.css'
 
 /* Rhythm: your day at the PC, minute by minute (backend core/rhythm.py), sensed by the desktop app. */
@@ -43,22 +45,11 @@ type DayData = {
   edits: Edit[]
   figures: Figures
 }
-type Settings = {
-  enabled: boolean
-  music: boolean
-  late_hour: number
-  break_minutes: number
-  idle_minutes: number
-  categories: string[]
-  labels: string[]
-  last_sample: number | null
-}
 type When = 'app' | 'title' | 'mic' | 'call title'
 type Rule = { when: When; pattern: string; category?: string; project?: number; call?: string }
 type WeekDay = { day: string; hours: number[]; calls: number; first: number | null; last: number | null; late: boolean }
 
 const MIN = 60_000
-const TZ = encodeURIComponent(TIME_ZONE)
 const CATEGORY_WORDS: Record<string, string> = {
   code: 'Code',
   chat: 'Chat',
@@ -75,8 +66,6 @@ const WHENS: [When, string][] = [
   ['call title', 'Browser call, title'],
 ]
 
-const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-const hm = (minutes: number) => (minutes >= 60 ? `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}` : `${minutes} min`)
 const sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + b, 0)
 const here = (m: Minute) => m.state === 'active' || !!m.call
 const shiftDay = (day: string, by: number) => {
@@ -84,7 +73,6 @@ const shiftDay = (day: string, by: number) => {
   d.setDate(d.getDate() + by)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 function useSettings() {
   return usePoll<Settings>('rhythm/settings', 5 * 60_000)
@@ -98,15 +86,17 @@ function useProjectNames(): Map<number, string> {
 
 // ---------------------------------------------------------------- the page
 
-type Tab = '' | 'weeks' | 'rules'
+type Tab = '' | 'weeks' | 'listening' | 'rules'
 const TABS: [Tab, string][] = [
   ['', 'Day'],
   ['weeks', 'Weeks'],
+  ['listening', 'Listening'],
   ['rules', 'Rules and settings'],
 ]
 
 export function RhythmSheet({ sub }: { sub?: string }) {
-  const tab: Tab = TABS.some(([id]) => id === sub) ? (sub as Tab) : ''
+  const [head, rest] = (sub ?? '').split(/\/(.*)/s)
+  const tab: Tab = TABS.some(([id]) => id === head) ? (head as Tab) : ''
   const settings = useSettings()
   const s = settings.data
   if (!s) return <div className="sheet__empty">{settings.error ? `Couldn't read rhythm: ${settings.error.message}` : 'Reading your rhythm…'}</div>
@@ -132,6 +122,7 @@ export function RhythmSheet({ sub }: { sub?: string }) {
           )}
           {tab === '' && <DayView settings={s} />}
           {tab === 'weeks' && <WeeksView />}
+          {tab === 'listening' && <ListeningView settings={s} sub={rest ?? ''} onSaved={settings.refresh} />}
           {tab === 'rules' && <RulesView settings={s} onSaved={settings.refresh} />}
         </>
       )}
@@ -271,9 +262,14 @@ function DayView({ settings }: { settings: Settings }) {
 
       {(f.tracks ?? []).length > 0 && (
         <section className="rhythm__section">
-          <h3 className="rhythm__h">What you listened to</h3>
+          <header className="rhythm__sechead">
+            <h3 className="rhythm__h">What you listened to</h3>
+            <a className="rhythm__more" href="#/m/rhythm/listening">
+              All you listened to →
+            </a>
+          </header>
           <ul className="list">
-            {f.tracks.slice(0, 10).map((t) => (
+            {f.tracks.slice(0, 5).map((t) => (
               <li className="row" key={`${t.source}|${t.artist}|${t.title}`}>
                 <span className="row__main">
                   <Secret>{t.title}</Secret>
@@ -312,7 +308,7 @@ function DayView({ settings }: { settings: Settings }) {
   )
 }
 
-function Breakdown({ title, rows, secret }: { title: string; rows: [string, number, string?][]; secret?: boolean }) {
+export function Breakdown({ title, rows, secret }: { title: string; rows: [string, number, string?][]; secret?: boolean }) {
   if (!rows.length) return null
   const top = Math.max(...rows.map((r) => r[1]))
   return (

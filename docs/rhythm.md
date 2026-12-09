@@ -64,7 +64,8 @@ already holding Marumado's address and token) samples it every 10 s and posts on
   an edit of a week at most; samples older than 2 days or in the future are dropped.
 - Endpoints: `GET /api/rhythm/day?date=&tz=` (minutes with edits applied, plus the day's figures below),
   `GET /api/rhythm/today?tz=` (the top bar's dial: minutes at the PC today, per hour), `GET /api/rhythm/weeks?weeks=&tz=` (hour × day heatmap, day bounds), `GET/PUT /api/rhythm/rules`,
-  `POST /api/rhythm/edits`, `DELETE /api/rhythm/edits/<id>`, `GET/PUT /api/rhythm/settings`, `DELETE /api/rhythm/music` (forget what you listened to).
+  `POST /api/rhythm/edits`, `DELETE /api/rhythm/edits/<id>`, `GET/PUT /api/rhythm/settings`, `GET /api/rhythm/music?days=&tz=` (what you listened to over a span: sources, artists,
+  tracks, by day and hour, plays, what plays now), `DELETE /api/rhythm/music` (forget what you listened to).
 - **A day**: in the browser's time zone; activity after midnight belongs to the day before until the first gap of
   3 h or more (so a late night stays one day).
 
@@ -87,6 +88,12 @@ already holding Marumado's address and token) samples it every 10 s and posts on
 - **Home**: your ribbon above the agents' ribbons, on the same axis (last hour), coloured by state, then category.
 - **Rhythm module** (`#/m/rhythm`): today's timeline per minute (state, app, category, project, call), the day's
   figures, a day picker; below it, the weeks' heatmap with day bounds and late nights. Follows DESIGN.md.
+- **Listening tab** (`#/m/rhythm/listening`, `modules/rhythmListening.tsx`): what you listened to on a page of its own,
+  over Today / 7 / 30 / 90 days / a year (remembered): what plays now, the span's figures, minutes by day and by hour of
+  the day, where it played; then Artists, Tracks and History as tabs of their own (`…/listening/tracks`,
+  `…/listening/history`), with a find box and 30 rows at a time. Picking an artist shows their tracks. History is the
+  plays (a track heard with no pause over 2 min), newest first, under a heading per day. The Day tab keeps its top 5
+  tracks with a link here.
 - **Timeline**: lanes (you, calls, listening, agents, edits) on one time axis, ticks at round times for the zoom.
   Day / 4 h / 1 h keys, − and +, Ctrl + scroll (a pinch) to zoom at the pointer, Shift + scroll or a sideways swipe
   to move, dragging the hour axis or the overview strip (shown once zoomed), and on the focused timeline ← → + − 0.
