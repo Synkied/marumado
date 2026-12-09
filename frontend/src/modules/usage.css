@@ -528,6 +528,7 @@
   border-radius: 50%;
   background: var(--moss);
   vertical-align: 0.05em;
+  will-change: opacity;
   animation: recap-breathe 1.6s var(--ease) infinite alternate;
 }
 

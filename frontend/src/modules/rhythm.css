@@ -869,13 +869,19 @@
   gap: 3px;
   width: 22px;
   height: 22px;
+  /* Keep each frame's work inside these 22px: nothing around them relayouts or repaints. */
+  contain: strict;
 }
 
+/* Scaled, not resized: a transform runs on the compositor, where animating height relaid out the page every frame. */
 .rh-ls__eq i {
   flex: 1;
-  height: 40%;
+  height: 100%;
   border-radius: 1px;
   background: var(--c-rhythm);
+  transform: scaleY(0.4);
+  transform-origin: 50% 100%;
+  will-change: transform;
   animation: rh-eq 0.9s var(--ease) infinite alternate;
 }
 
@@ -889,14 +895,14 @@
 
 @keyframes rh-eq {
   to {
-    height: 100%;
+    transform: scaleY(1);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .rh-ls__eq i {
     animation: none;
-    height: 70%;
+    transform: scaleY(0.7);
   }
 }
 
