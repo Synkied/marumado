@@ -52,6 +52,9 @@ const SUBS: [Sub, string][] = [
 ]
 const PAGE = 30
 
+type Layout = 'grid' | 'list'
+const LAYOUT_KEY = 'marumado.rhythm.listening.layout'
+
 type Week = '' | 'weekdays' | 'weekends'
 const WEEKS: [Week, string][] = [
   ['', 'Every day'],
@@ -129,6 +132,11 @@ export function ListeningView({ settings, sub, onSaved }: { settings: Settings; 
   const [search, setSearch] = useState('')
   const [artistSort, setArtistSort] = useState<ArtistSort>('minutes')
   const [trackSort, setTrackSort] = useState<TrackSort>('minutes')
+  const [layout, setLayoutState] = useState<Layout>(() => (localStorage.getItem(LAYOUT_KEY) === 'list' ? 'list' : 'grid'))
+  const setLayout = (l: Layout) => {
+    setLayoutState(l)
+    localStorage.setItem(LAYOUT_KEY, l)
+  }
 
   if (!d) return <div className="sheet__empty">{poll.error ? `Couldn't read what you listened to: ${poll.error.message}` : 'Reading what you listened to…'}</div>
 
@@ -227,6 +235,7 @@ export function ListeningView({ settings, sub, onSaved }: { settings: Settings; 
             <div className="rh-ls__tools">
               {view === '' && <Seg label="Sort artists by" options={ARTIST_SORTS} value={artistSort} onPick={setArtistSort} small />}
               {view === 'tracks' && <Seg label="Sort tracks by" options={TRACK_SORTS} value={trackSort} onPick={setTrackSort} small />}
+              {view !== 'history' && <LayoutSwitch value={layout} onPick={setLayout} />}
               <label className="rh-ls__find">
                 <span className="sr-only">Find</span>
                 <Icon name="search" size={16} />
@@ -242,7 +251,7 @@ export function ListeningView({ settings, sub, onSaved }: { settings: Settings; 
           )}
 
           {view === '' && (
-            <Artists key={`${days}|${q}|${artistSort}`} rows={sortArtists(d.artists.filter((a) => has(q, a.name)), artistSort)} total={d.total} onPick={pickArtist} />
+            <Artists key={`${days}|${q}|${artistSort}`} rows={sortArtists(d.artists.filter((a) => has(q, a.name)), artistSort)} total={d.total} onPick={pickArtist} layout={layout} />
           )}
           {view === 'tracks' && (
             <Tracks
@@ -250,6 +259,7 @@ export function ListeningView({ settings, sub, onSaved }: { settings: Settings; 
               rows={sortTracks(d.tracks.filter((t) => has(q, t.title, t.artist, t.source)), trackSort)}
               total={d.total}
               onPick={pickArtist}
+              layout={layout}
             />
           )}
           {view === 'history' && <History key={`${days}|${q}`} plays={d.plays.filter((p) => has(q, p.title, p.artist, p.source))} more={d.play_count - d.plays.length} onPick={pickArtist} />}
@@ -274,6 +284,23 @@ function Seg<T extends string | number>({ label, options, value, onPick, small }
       {options.map(([v, text]) => (
         <button key={String(v)} type="button" className="seg__btn" aria-pressed={value === v} onClick={() => onPick(v)}>
           {text}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+const LAYOUTS: [Layout, string, 'tiles' | 'rows'][] = [
+  ['grid', 'Show as a grid', 'tiles'],
+  ['list', 'Show as a list', 'rows'],
+]
+
+function LayoutSwitch({ value, onPick }: { value: Layout; onPick: (l: Layout) => void }) {
+  return (
+    <div className="seg rh-ls__seg rh-ls__seg--small rh-ls__layout" role="group" aria-label="Layout">
+      {LAYOUTS.map(([v, label, icon]) => (
+        <button key={v} type="button" className="seg__btn" aria-pressed={value === v} aria-label={label} title={label} onClick={() => onPick(v)}>
+          <Icon name={icon} size={16} />
         </button>
       ))}
     </div>
@@ -521,9 +548,48 @@ function useMore<T>(rows: T[]) {
   return [rows.slice(0, shown), foot] as const
 }
 
-function Artists({ rows, total, onPick }: { rows: Artist[]; total: number; onPick: (name: string) => void }) {
+function Artists({ rows, total, onPick, layout }: { rows: Artist[]; total: number; onPick: (name: string) => void; layout: Layout }) {
   const [shown, foot] = useMore(rows)
   if (!rows.length) return <p className="sheet__empty">No artist by that name.</p>
+  const facts = (a: Artist) =>
+    a.plays > 0 && (
+      <span className="rh-ls__sub">
+        {plural(a.tracks, 'track')} · {plural(a.plays, 'play')}
+        {a.last !== null && <> · last {dayWord(localDay(a.last))}</>}
+      </span>
+    )
+  const meter = (a: Artist) => (
+    <span className="rh-ls__meter" aria-hidden="true">
+      <i className="rh-music" style={{ width: `${(a.minutes / Math.max(1, total)) * 100}%` }} />
+    </span>
+  )
+  if (layout === 'grid')
+    return (
+      <>
+        <ol className="rh-ls__tiles">
+          {shown.map((a, i) => (
+            <li key={a.name} className={i === 0 ? 'rh-ls__tilecell--lead' : undefined}>
+              <button type="button" className={`rh-ls__tile${i === 0 ? ' rh-ls__tile--lead' : ''}`} onClick={() => onPick(a.name)} title={`Only ${a.name}`}>
+                <span className="rh-ls__tilehead">
+                  <span className="rh-ls__rank">{i + 1}</span>
+                  <span className="rh-ls__tileval">
+                    {hm(a.minutes)} <span className="rh-ls__share">{share(a.minutes, total)}</span>
+                  </span>
+                </span>
+                <span className="rh-ls__name">
+                  <span className="rh-ls__title">
+                    <Secret>{a.name}</Secret>
+                  </span>
+                  {facts(a)}
+                </span>
+                {meter(a)}
+              </button>
+            </li>
+          ))}
+        </ol>
+        {foot}
+      </>
+    )
   return (
     <>
       <ol className="rh-ls__list">
@@ -535,16 +601,9 @@ function Artists({ rows, total, onPick }: { rows: Artist[]; total: number; onPic
                 <span className="rh-ls__title">
                   <Secret>{a.name}</Secret>
                 </span>
-                {a.plays > 0 && (
-                  <span className="rh-ls__sub">
-                    {plural(a.tracks, 'track')} · {plural(a.plays, 'play')}
-                    {a.last !== null && <> · last {dayWord(localDay(a.last))}</>}
-                  </span>
-                )}
+                {facts(a)}
               </span>
-              <span className="rh-ls__meter" aria-hidden="true">
-                <i className="rh-music" style={{ width: `${(a.minutes / Math.max(1, total)) * 100}%` }} />
-              </span>
+              {meter(a)}
               <span className="rh-ls__val">
                 {hm(a.minutes)}
                 <span className="rh-ls__share">{share(a.minutes, total)}</span>
@@ -558,9 +617,50 @@ function Artists({ rows, total, onPick }: { rows: Artist[]; total: number; onPic
   )
 }
 
-function Tracks({ rows, total, onPick }: { rows: Track[]; total: number; onPick: (artist: string) => void }) {
+function Tracks({ rows, total, onPick, layout }: { rows: Track[]; total: number; onPick: (artist: string) => void; layout: Layout }) {
   const [shown, foot] = useMore(rows)
   if (!rows.length) return <p className="sheet__empty">No track by that name.</p>
+  const by = (t: Track) =>
+    t.artist ? (
+      <button type="button" className="rh-ls__link" onClick={() => onPick(t.artist)} title={`Only ${t.artist}`}>
+        <Secret>{t.artist}</Secret>
+      </button>
+    ) : (
+      'unknown artist'
+    )
+  const meter = (t: Track) => (
+    <span className="rh-ls__meter" aria-hidden="true">
+      <i className="rh-music" style={{ width: `${(t.minutes / Math.max(1, total)) * 100}%` }} />
+    </span>
+  )
+  if (layout === 'grid')
+    return (
+      <>
+        <ol className="rh-ls__tiles">
+          {shown.map((t, i) => (
+            <li key={`${t.source}|${t.artist}|${t.title}`} className={`rh-ls__tile${i === 0 ? ' rh-ls__tile--lead rh-ls__tilecell--lead' : ''}`}>
+              <span className="rh-ls__tilehead">
+                <span className="rh-ls__rank">{i + 1}</span>
+                <span className="rh-ls__tileval">
+                  {hm(t.minutes)} <span className="rh-ls__share">{plural(t.plays, 'play')}</span>
+                </span>
+              </span>
+              <span className="rh-ls__name">
+                <span className="rh-ls__title">
+                  <Secret>{t.title}</Secret>
+                </span>
+                <span className="rh-ls__sub">{by(t)}</span>
+                <span className="rh-ls__sub rh-ls__fine">
+                  {t.source} · last {dayWord(localDay(t.last))}
+                </span>
+              </span>
+              {meter(t)}
+            </li>
+          ))}
+        </ol>
+        {foot}
+      </>
+    )
   return (
     <>
       <ol className="rh-ls__list">
@@ -572,19 +672,10 @@ function Tracks({ rows, total, onPick }: { rows: Track[]; total: number; onPick:
                 <Secret>{t.title}</Secret>
               </span>
               <span className="rh-ls__sub">
-                {t.artist ? (
-                  <button type="button" className="rh-ls__link" onClick={() => onPick(t.artist)} title={`Only ${t.artist}`}>
-                    <Secret>{t.artist}</Secret>
-                  </button>
-                ) : (
-                  'unknown artist'
-                )}{' '}
-                · {t.source} · last {dayWord(localDay(t.last))}
+                {by(t)} · {t.source} · last {dayWord(localDay(t.last))}
               </span>
             </span>
-            <span className="rh-ls__meter" aria-hidden="true">
-              <i className="rh-music" style={{ width: `${(t.minutes / Math.max(1, total)) * 100}%` }} />
-            </span>
+            {meter(t)}
             <span className="rh-ls__val">
               {hm(t.minutes)}
               <span className="rh-ls__share">{plural(t.plays, 'play')}</span>
