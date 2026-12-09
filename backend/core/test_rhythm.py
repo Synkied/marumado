@@ -311,7 +311,7 @@ class MusicTests(TestCase):
         out = rhythm.listening(7, 'UTC', now=NOW)
         self.assertEqual(out['total'], 19)
         self.assertEqual(out['sources'], {'Spotify': 19})
-        self.assertEqual(out['artists'], [{'name': 'Massive Attack', 'minutes': 19}])
+        self.assertEqual([(a['name'], a['minutes'], a['tracks'], a['plays']) for a in out['artists']], [('Massive Attack', 19, 2, 4)])
         self.assertEqual([(t['title'], t['minutes'], t['plays']) for t in out['tracks']], [('Teardrop', 10, 2), ('Angel', 9, 2)])
         self.assertEqual([(p['title'], p['minutes']) for p in out['plays']], [('Teardrop', 4), ('Angel', 3), ('Teardrop', 6), ('Angel', 6)])
         self.assertEqual(out['now']['title'], 'Teardrop')
@@ -319,6 +319,31 @@ class MusicTests(TestCase):
         self.assertEqual(out['by_hour'][12], 9)
         self.assertEqual(rhythm.listening(1, 'UTC', now=NOW)['total'], 13)
         self.assertIsNone(rhythm.listening(1, 'UTC', now=NOW + timedelta(hours=1))['now'])
+
+    def test_listening_filters(self):
+        rhythm.save_settings({'music': True})
+        yt = {'player': 'firefox', 'title': 'Lofi', 'artist': 'Chill', 'url': 'https://www.youtube.com/watch?v=x'}
+        # Spotify at 12h today (a Tuesday) and on Saturday 5th at 20h; YouTube at 9h today.
+        rhythm.ingest(minutes(at(12), 4, music=self.SONG) + minutes(at(9), 3, music=yt), now=NOW)
+        rhythm.ingest(minutes(at(20, day=5), 5, music=self.SONG), now=at(21, day=5))
+        out = rhythm.listening(7, 'UTC', now=NOW, source='YouTube')
+        self.assertEqual((out['total'], out['artist_count']), (3, 1))
+        self.assertEqual(out['all_sources'], {'Spotify': 9, 'YouTube': 3})
+        self.assertEqual(out['artists'][0]['name'], 'Chill')
+        out = rhythm.listening(7, 'UTC', now=NOW, artist='Massive Attack')
+        self.assertEqual((out['total'], out['play_count']), (9, 2))
+        self.assertEqual(out['artists'][0] | {'last': 0}, {'name': 'Massive Attack', 'minutes': 9, 'tracks': 1, 'plays': 2, 'last': 0})
+        out = rhythm.listening(7, 'UTC', now=NOW, day='2026-12-05')
+        self.assertEqual(out['total'], 5)
+        self.assertEqual([d['minutes'] for d in out['by_day']][-4:], [5, 0, 0, 7])  # the days still show every day
+        out = rhythm.listening(7, 'UTC', now=NOW, hours=[9, 10])
+        self.assertEqual(out['total'], 3)
+        self.assertEqual((out["by_hour"][12], out["by_hour"][9]), (4, 3))  # the hours still show every hour
+        self.assertEqual(rhythm.listening(7, 'UTC', now=NOW, week='weekends')['total'], 5)
+        self.assertEqual(rhythm.listening(7, 'UTC', now=NOW)['longest']['minutes'], 5)
+        for bad in ({'day': '2026-11-01'}, {'day': 'soon'}, {'hours': [24]}, {'week': 'mondays'}):
+            with self.assertRaises(ValueError):
+                rhythm.listening(7, 'UTC', now=NOW, **bad)
 
     def test_bad_music_is_dropped(self):
         rhythm.save_settings({'music': True})

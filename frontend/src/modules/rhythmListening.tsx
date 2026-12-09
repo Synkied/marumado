@@ -1,31 +1,38 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
+import { Icon } from '../components/Icon'
 import { api } from '../lib/api'
 import { Secret, useStreaming } from '../lib/streaming'
 import { toast } from '../lib/toast'
 import { usePoll } from '../lib/usePoll'
-import { Breakdown } from './rhythm'
+import { Mix } from './rhythm'
 import { clock, hm, message, TZ, type Settings } from './rhythmUtil'
 
 /* Rhythm's Listening tab: what you listened to over a span (GET rhythm/music, backend core/rhythm.py `listening`), on
-   a page of its own: what plays now, the span's figures and days, then its artists, tracks and plays as tabs. */
+   a page of its own: what plays now; filters (the span, weekdays or weekends, a time of day, a source, an artist, a day,
+   an hour), applied by the server so every figure follows them; the reading, its 24-hour clock and its days; then its
+   artists, tracks and plays as tabs. */
 
 type Play = { start: number; end: number; minutes: number; title: string; artist: string; source: string }
-type Track = { title: string; artist: string; source: string; minutes: number; plays: number; last: number }
+type Track = { title: string; artist: string; source: string; minutes: number; plays: number; first: number; last: number }
+type Artist = { name: string; minutes: number; tracks: number; plays: number; last: number | null }
 type Listening = {
   days: number
   start: number
   end: number
   cutoff: number
+  partial: boolean
   total: number
   sources: Record<string, number>
-  artists: { name: string; minutes: number }[]
+  all_sources: Record<string, number>
+  artists: Artist[]
   artist_count: number
   tracks: Track[]
   track_count: number
-  by_day: { day: string; minutes: number; sources: Record<string, number> }[]
+  by_day: { day: string; minutes: number }[]
   by_hour: number[]
   plays: Play[]
   play_count: number
+  longest: { start: number; end: number; minutes: number } | null
   now: Play | null
 }
 
@@ -45,6 +52,42 @@ const SUBS: [Sub, string][] = [
 ]
 const PAGE = 30
 
+type Week = '' | 'weekdays' | 'weekends'
+const WEEKS: [Week, string][] = [
+  ['', 'Every day'],
+  ['weekdays', 'Weekdays'],
+  ['weekends', 'Weekends'],
+]
+const range = (a: number, b: number) => Array.from({ length: b - a }, (_, i) => (a + i) % 24)
+/** Times of day, as the hours they cover. */
+const PARTS: [string, string, number[] | null][] = [
+  ['', 'Any time', null],
+  ['morning', 'Morning', range(5, 12)],
+  ['afternoon', 'Afternoon', range(12, 17)],
+  ['evening', 'Evening', range(17, 22)],
+  ['night', 'Night', range(22, 29)],
+]
+
+type Filters = { source: string; artist: string; day: string; hours: number[] | null; week: Week }
+const NONE: Filters = { source: '', artist: '', day: '', hours: null, week: '' }
+const sameHours = (a: number[] | null, b: number[] | null) => (a ?? []).join() === (b ?? []).join()
+const partOf = (hours: number[] | null) => PARTS.find(([, , h]) => sameHours(h, hours))
+const hourWord = (h: number) => `${String(h).padStart(2, '0')}:00`
+
+type ArtistSort = 'minutes' | 'tracks' | 'plays'
+const ARTIST_SORTS: [ArtistSort, string][] = [
+  ['minutes', 'Most time'],
+  ['tracks', 'Most tracks'],
+  ['plays', 'Most plays'],
+]
+type TrackSort = 'minutes' | 'plays' | 'last' | 'first'
+const TRACK_SORTS: [TrackSort, string][] = [
+  ['minutes', 'Most time'],
+  ['plays', 'Most plays'],
+  ['last', 'Latest'],
+  ['first', 'New'],
+]
+
 const dayWord = (day: string, long = false) =>
   new Date(`${day}T12:00:00`).toLocaleDateString([], long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric', month: 'short' })
 const localDay = (ms: number) => {
@@ -52,93 +95,125 @@ const localDay = (ms: number) => {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 const has = (q: string, ...texts: string[]) => !q || texts.some((t) => t.toLowerCase().includes(q))
+const share = (n: number, total: number) => {
+  const p = (n / Math.max(1, total)) * 100
+  return p >= 1 ? `${Math.round(p)}%` : '<1%'
+}
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+function query(days: number, f: Filters) {
+  const q = new URLSearchParams({ days: String(days) })
+  if (f.source) q.set('source', f.source)
+  if (f.artist) q.set('artist', f.artist)
+  if (f.day) q.set('day', f.day)
+  if (f.hours) q.set('hours', f.hours.join(','))
+  if (f.week) q.set('week', f.week)
+  return `rhythm/music?${q}&tz=${TZ}`
+}
 
 export function ListeningView({ settings, sub, onSaved }: { settings: Settings; sub: string; onSaved: () => Promise<void> }) {
   const [days, setDaysState] = useState(() => {
     const kept = Number(localStorage.getItem(SPAN_KEY))
     return SPANS.some(([n]) => n === kept) ? kept : 7
   })
+  const [f, setF] = useState<Filters>(NONE)
+  const set = (patch: Partial<Filters>) => setF((was) => ({ ...was, ...patch }))
   const setDays = (n: number) => {
     setDaysState(n)
+    set({ day: '' })
     localStorage.setItem(SPAN_KEY, String(n))
   }
-  const poll = usePoll<Listening>(`rhythm/music?days=${days}&tz=${TZ}`, 60_000)
+  const poll = usePoll<Listening>(query(days, f), 60_000)
   const d = poll.data
   const view: Sub = SUBS.some(([id]) => id === sub) ? (sub as Sub) : ''
-  const [query, setQuery] = useState('')
+  const [search, setSearch] = useState('')
+  const [artistSort, setArtistSort] = useState<ArtistSort>('minutes')
+  const [trackSort, setTrackSort] = useState<TrackSort>('minutes')
 
   if (!d) return <div className="sheet__empty">{poll.error ? `Couldn't read what you listened to: ${poll.error.message}` : 'Reading what you listened to…'}</div>
 
-  const q = query.trim().toLowerCase()
-  const heard = d.by_day.filter((x) => x.minutes > 0).length
-  const tracksSince = d.cutoff > d.start ? d.cutoff : null
+  const q = search.trim().toLowerCase()
+  const filtered = f !== NONE && (f.source || f.artist || f.day || f.hours || f.week)
+  const pickArtist = (name: string) => {
+    set({ artist: name })
+    setSearch('')
+    window.location.hash = '#/m/rhythm/listening/tracks'
+  }
+  const sourceNames = Object.keys(d.all_sources)
+  if (f.source && !sourceNames.includes(f.source)) sourceNames.push(f.source)
+
+  const chips: [string, () => void][] = []
+  if (f.artist) chips.push([f.artist, () => set({ artist: '' })])
+  if (f.source) chips.push([`On ${f.source}`, () => set({ source: '' })])
+  if (f.day) chips.push([dayWord(f.day, true), () => set({ day: '' })])
+  if (f.week) chips.push([f.week === 'weekdays' ? 'Weekdays' : 'Weekends', () => set({ week: '' })])
+  if (f.hours) {
+    const part = partOf(f.hours)
+    chips.push([part ? part[1] : f.hours.length === 1 ? `${hourWord(f.hours[0])} to ${hourWord((f.hours[0] + 1) % 24)}` : 'Some hours', () => set({ hours: null })])
+  }
 
   return (
-    <div className="rh-ls">
-      <div className="rh-ls__bar">
-        <div className="seg" role="group" aria-label="Over the last">
-          {SPANS.map(([n, label]) => (
-            <button key={n} type="button" className="seg__btn" aria-pressed={days === n} onClick={() => setDays(n)}>
-              {label}
-            </button>
-          ))}
-        </div>
-        {!settings.music && d.total > 0 && <MusicOff onSaved={onSaved} inline />}
+    <div className="rh-ls" aria-busy={poll.loading}>
+      <div className="rh-ls__filters" role="group" aria-label="Filter what you listened to">
+        <Seg label="Over the last" options={SPANS} value={days} onPick={setDays} />
+        <Seg label="Days" options={WEEKS} value={f.week} onPick={(week) => set({ week })} />
+        <Seg label="Time of day" options={PARTS.map(([id, label]) => [id, label])} value={partOf(f.hours)?.[0] ?? null} onPick={(id) => set({ hours: PARTS.find(([p]) => p === id)![2] })} />
+        {sourceNames.length > 1 || f.source ? (
+          <Seg label="Played on" options={[['', 'Everywhere'], ...sourceNames.map((s): [string, string] => [s, s])]} value={f.source} onPick={(source) => set({ source })} />
+        ) : null}
       </div>
 
-      {!settings.music && d.total === 0 && <MusicOff onSaved={onSaved} />}
+      {!settings.music && d.total > 0 && <MusicOff onSaved={onSaved} inline />}
+      {!settings.music && d.total === 0 && !filtered && <MusicOff onSaved={onSaved} />}
+
+      {chips.length > 0 && (
+        <div className="rh-ls__active">
+          <span className="rh-ls__showing">Only</span>
+          {chips.map(([label, drop]) => (
+            <button key={label} type="button" className="chip rh-ls__pill" onClick={drop} aria-label={`Stop filtering by ${label}`}>
+              <Secret>{label}</Secret>
+              <Icon name="close" size={14} />
+            </button>
+          ))}
+          {chips.length > 1 && (
+            <button type="button" className="rh-ls__clear" onClick={() => setF(NONE)}>
+              Clear all
+            </button>
+          )}
+        </div>
+      )}
+
+      {poll.error && <p className="notice">Couldn't apply these filters: {poll.error.message}</p>}
 
       {d.now && <NowPlaying play={d.now} />}
 
-      {d.total === 0 ? (
-        settings.music && <p className="sheet__empty">
-          Nothing played {days === 1 ? 'today' : `in the last ${days} days`}
-          . Tracks show here once Spotify, YouTube or another player plays while the desktop app is running.
-        </p>
+      {d.total === 0 && !filtered ? (
+        settings.music && (
+          <p className="sheet__empty">
+            Nothing played {days === 1 ? 'today' : `in the last ${days} days`}. Tracks show here once Spotify, YouTube or another player plays while the
+            desktop app is running.
+          </p>
+        )
       ) : (
         <>
-          <dl className="rhythm__figures">
-            <div>
-              <dt>Listened</dt>
-              <dd>{hm(d.total)}</dd>
-            </div>
-            {days > 1 && (
-              <div>
-                <dt>A day you listened</dt>
-                <dd>
-                  {hm(Math.round(d.total / Math.max(1, heard)))} · {heard} of {days} days
-                </dd>
-              </div>
-            )}
-            <div>
-              <dt>Artists</dt>
-              <dd>{d.artist_count}</dd>
-            </div>
-            <div>
-              <dt>Tracks</dt>
-              <dd>{d.track_count}</dd>
-            </div>
-            <div>
-              <dt>Plays</dt>
-              <dd>{d.play_count}</dd>
-            </div>
-          </dl>
+          {d.total === 0 && (
+            <p className="rh-ls__none">
+              Nothing you listened to matches these filters.
+              <button type="button" className="chip" onClick={() => setF(NONE)}>
+                Clear filters
+              </button>
+            </p>
+          )}
+          <Lead d={d} days={days} f={f} onHour={(h) => set({ hours: sameHours(f.hours, [h]) ? null : [h] })} />
 
-          <div className="rh-ls__charts">
-            {days > 1 ? (
-              <Columns
-                title="By day"
-                bars={d.by_day.map((x) => ({ key: x.day, n: x.minutes, tip: `${dayWord(x.day)}: ${hm(x.minutes)}` }))}
-                ends={[dayWord(d.by_day[0].day), dayWord(d.by_day[d.by_day.length - 1].day)]}
-              />
-            ) : null}
-            <Columns
-              title={days > 1 ? 'By hour of the day' : 'By hour'}
-              bars={d.by_hour.map((n, h) => ({ key: String(h), n, tip: `${h}h: ${hm(n)}` }))}
-              ends={['0h', '12h', '23h']}
-            />
-            <Breakdown title="Where it played" rows={Object.entries(d.sources).map(([k, n]) => [k, n, 'rh-music'])} />
-          </div>
+          {days > 1 && <DayStrip days={d.by_day} picked={f.day} onPick={(day) => set({ day: f.day === day ? '' : day })} />}
+
+          {d.partial && (
+            <p className="rh-edit__hint">
+              Before {dayWord(localDay(d.cutoff))}, Rhythm keeps only hourly totals, which don't say which artist played where:{' '}
+              {f.artist ? 'an artist is counted' : "a source's artists are counted"} from then on.
+            </p>
+          )}
 
           <div className="rh-ls__tabs">
             <nav className="seg seg--tabs rh-ls__subtabs" aria-label="What you listened to">
@@ -149,46 +224,267 @@ export function ListeningView({ settings, sub, onSaved }: { settings: Settings; 
                 </a>
               ))}
             </nav>
-            <label className="rh-ls__find">
-              <span className="sr-only">Find</span>
-              <input type="search" value={query} placeholder={view === '' ? 'Find an artist' : 'Find a track or an artist'} onChange={(e) => setQuery(e.target.value)} />
-            </label>
+            <div className="rh-ls__tools">
+              {view === '' && <Seg label="Sort artists by" options={ARTIST_SORTS} value={artistSort} onPick={setArtistSort} small />}
+              {view === 'tracks' && <Seg label="Sort tracks by" options={TRACK_SORTS} value={trackSort} onPick={setTrackSort} small />}
+              <label className="rh-ls__find">
+                <span className="sr-only">Find</span>
+                <Icon name="search" size={16} />
+                <input type="search" value={search} placeholder={view === '' ? 'Find an artist' : 'Find a track or an artist'} onChange={(e) => setSearch(e.target.value)} />
+              </label>
+            </div>
           </div>
 
-          {tracksSince && view !== '' && (
+          {d.cutoff > d.start && view !== '' && (
             <p className="rh-edit__hint">
-              Tracks and plays go back to {dayWord(localDay(tracksSince))}: older days keep only where it played and the artists, by the hour.
+              Tracks and plays go back to {dayWord(localDay(d.cutoff))}: older days keep only where it played and the artists, by the hour.
             </p>
           )}
 
           {view === '' && (
-            <Artists
-              key={`${days}|${q}`}
-              rows={d.artists.filter((a) => has(q, a.name))}
-              onPick={(name) => {
-                setQuery(name)
-                window.location.hash = '#/m/rhythm/listening/tracks'
-              }}
+            <Artists key={`${days}|${q}|${artistSort}`} rows={sortArtists(d.artists.filter((a) => has(q, a.name)), artistSort)} total={d.total} onPick={pickArtist} />
+          )}
+          {view === 'tracks' && (
+            <Tracks
+              key={`${days}|${q}|${trackSort}`}
+              rows={sortTracks(d.tracks.filter((t) => has(q, t.title, t.artist, t.source)), trackSort)}
+              total={d.total}
+              onPick={pickArtist}
             />
           )}
-          {view === 'tracks' && <Tracks key={`${days}|${q}`} rows={d.tracks.filter((t) => has(q, t.title, t.artist, t.source))} onPick={setQuery} />}
-          {view === 'history' && <History key={`${days}|${q}`} plays={d.plays.filter((p) => has(q, p.title, p.artist, p.source))} more={d.play_count - d.plays.length} />}
+          {view === 'history' && <History key={`${days}|${q}`} plays={d.plays.filter((p) => has(q, p.title, p.artist, p.source))} more={d.play_count - d.plays.length} onPick={pickArtist} />}
         </>
       )}
     </div>
   )
 }
 
+function sortArtists(rows: Artist[], by: ArtistSort) {
+  return by === 'minutes' ? rows : [...rows].sort((a, b) => b[by] - a[by] || b.minutes - a.minutes)
+}
+
+function sortTracks(rows: Track[], by: TrackSort) {
+  return by === 'minutes' ? rows : [...rows].sort((a, b) => b[by] - a[by] || b.minutes - a.minutes)
+}
+
+/** A pill well of options, the pressed one the graphite key; `label` names the group for screen readers. */
+function Seg<T extends string | number>({ label, options, value, onPick, small }: { label: string; options: [T, string][]; value: T | null; onPick: (v: T) => void; small?: boolean }) {
+  return (
+    <div className={`seg rh-ls__seg${small ? ' rh-ls__seg--small' : ''}`} role="group" aria-label={label}>
+      {options.map(([v, text]) => (
+        <button key={String(v)} type="button" className="seg__btn" aria-pressed={value === v} onClick={() => onPick(v)}>
+          {text}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** The reading: the minutes at display size with what they mean, a few figures, where it played; and the clock beside it. */
+function Lead({ d, days, f, onHour }: { d: Listening; days: number; f: Filters; onHour: (h: number) => void }) {
+  const heard = d.by_day.filter((x) => x.minutes > 0).length
+  const repeat = d.tracks.reduce<Track | null>((a, t) => (!a || t.plays > a.plays ? t : a), null)
+  const when = f.day ? dayWord(f.day, true) : days === 1 ? 'Today' : `Last ${days} days`
+  return (
+    <section className="rh-ls__lead" aria-label="The span in figures">
+      <div className="rh-ls__reading">
+        <h3 className="rhythm__h">{when}</h3>
+        <p className="rh-ls__value">{hm(d.total)}</p>
+        <p className="rh-ls__context">
+          {days > 1 && !f.day ? (
+            <>
+              {hm(Math.round(d.total / Math.max(1, heard)))} a day you listened, on {heard} of {days} days
+            </>
+          ) : (
+            <>{share(d.total, 24 * 60)} of the day</>
+          )}
+        </p>
+        {d.longest && d.longest.minutes >= 10 && (
+          <p className="rh-ls__aside">
+            Longest stretch {hm(d.longest.minutes)}, {days > 1 && !f.day ? `${dayWord(localDay(d.longest.start))} ` : ''}from {clock(d.longest.start)} to{' '}
+            {clock(d.longest.end)}
+          </p>
+        )}
+        <dl className="rh-ls__figs">
+          <div>
+            <dt>Artists</dt>
+            <dd>{d.artist_count}</dd>
+          </div>
+          <div>
+            <dt>Tracks</dt>
+            <dd>{d.track_count}</dd>
+          </div>
+          <div>
+            <dt>Plays</dt>
+            <dd>{d.play_count}</dd>
+          </div>
+          {repeat && repeat.plays > 1 && (
+            <div className="rh-ls__repeat">
+              <dt>On repeat</dt>
+              <dd>
+                <span className="rh-ls__repeatname">
+                  <Secret>{repeat.title}</Secret>
+                </span>
+                <span className="rh-ls__sub">{repeat.plays} plays</span>
+              </dd>
+            </div>
+          )}
+        </dl>
+        {!f.source && Object.keys(d.sources).length > 1 && <Mix title="Where it played" rows={Object.entries(d.sources).map(([k, n]) => [k, n, 'rh-music'])} ramp />}
+      </div>
+      <HourClock hours={d.by_hour} picked={f.hours} onPick={onHour} />
+    </section>
+  )
+}
+
+/** A 24-hour dial: midnight at the top, noon at the foot, a segment per hour as long as its minutes. A segment is a key
+    that picks its hour; the face's middle reads the busiest hour, or the picked one. */
+function HourClock({ hours, picked, onPick }: { hours: number[]; picked: number[] | null; onPick: (h: number) => void }) {
+  const top = Math.max(1, ...hours)
+  const busiest = hours.indexOf(Math.max(...hours))
+  const R0 = 42
+  const R1 = 80
+  const at = (h: number, r: number) => {
+    const a = (h / 24) * 2 * Math.PI - Math.PI / 2
+    return `${(100 + r * Math.cos(a)).toFixed(2)} ${(100 + r * Math.sin(a)).toFixed(2)}`
+  }
+  const sector = (h: number, r: number) => {
+    const a = h + 0.16
+    const b = h + 0.84
+    return `M${at(a, R0)} L${at(a, r)} A${r} ${r} 0 0 1 ${at(b, r)} L${at(b, R0)} A${R0} ${R0} 0 0 0 ${at(a, R0)}Z`
+  }
+  const one = picked?.length === 1 ? picked[0] : null
+  const focus = one ?? busiest
+  const total = picked ? picked.reduce((a, h) => a + hours[h], 0) : 0
+  return (
+    <section className="rh-ls__clock">
+      <h3 className="rhythm__h">Hour of the day</h3>
+      <div className="rh-ls__face">
+        <svg viewBox="0 0 200 200" role="group" aria-label="Minutes by hour of the day: pick an hour to see only it">
+          {hours.map((_, h) => (
+            <path key={h} className={`rh-ls__clocktick${h % 6 ? '' : ' rh-ls__clocktick--major'}`} d={`M${at(h, R1 + 3)} L${at(h, h % 6 ? R1 + 5 : R1 + 7)}`} />
+          ))}
+          {[0, 6, 12, 18].map((h) => {
+            const [x, y] = at(h, 93).split(' ')
+            return (
+              <text key={h} x={x} y={y} className="rh-ls__clocknum" textAnchor="middle" dominantBaseline="central">
+                {h}
+              </text>
+            )
+          })}
+          {hours.map((n, h) => {
+            const on = !picked || picked.includes(h)
+            const label = `${hourWord(h)} to ${hourWord((h + 1) % 24)}: ${n ? hm(n) : 'nothing'}`
+            return (
+              <g
+                key={h}
+                className={`rh-ls__hour${on ? '' : ' rh-ls__hour--off'}${one === h ? ' rh-ls__hour--picked' : ''}`}
+                role="button"
+                tabIndex={0}
+                aria-pressed={one === h}
+                aria-label={label}
+                onClick={() => onPick(h)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    onPick(h)
+                  }
+                }}
+              >
+                <title>{label}</title>
+                <path className="rh-ls__hourtrack" d={sector(h, R1)} />
+                {n > 0 && <path className="rh-ls__hourval" d={sector(h, R0 + Math.max(3, Math.sqrt(n / top) * (R1 - R0)))} />}
+              </g>
+            )
+          })}
+        </svg>
+        <div className="rh-ls__clockmid" aria-hidden="true">
+          {picked && one === null ? (
+            <>
+              <span className="rh-ls__clockval">{hm(total)}</span>
+              <span className="rh-ls__clockcap">{partOf(picked)?.[1].toLowerCase() ?? 'these hours'}</span>
+            </>
+          ) : (
+            <>
+              <span className="rh-ls__clockval">{String(focus).padStart(2, '0')}h</span>
+              <span className="rh-ls__clockcap">{one !== null ? hm(hours[focus]) : 'busiest hour'}</span>
+            </>
+          )}
+        </div>
+      </div>
+    </section>
+  )
+}
+
+/** A column a day, oldest at the left, weekends on a band; a column is a key that picks its day. */
+function DayStrip({ days, picked, onPick }: { days: { day: string; minutes: number }[]; picked: string; onPick: (day: string) => void }) {
+  const top = Math.max(1, ...days.map((x) => x.minutes))
+  const n = days.length
+  const weekday = (day: string) => new Date(`${day}T12:00:00`).getDay()
+  const tick = (day: string, i: number) => {
+    if (n <= 14) return true
+    if (n <= 31) return weekday(day) === 1 || i === 0
+    return day.endsWith('-01') || i === 0
+  }
+  const tickWord = (day: string) =>
+    new Date(`${day}T12:00:00`).toLocaleDateString([], n <= 14 ? { weekday: 'short', day: 'numeric' } : n <= 31 ? { day: 'numeric', month: 'short' } : { month: 'short' })
+  return (
+    <section className="rh-ls__days">
+      <div className="rhythm__sechead">
+        <h3 className="rhythm__h">By day</h3>
+        <span className="rh-ls__scale">top {hm(top)}</span>
+      </div>
+      <div className="rh-ls__strip" style={{ '--n': n } as CSSProperties} data-dense={n > 31 || undefined}>
+        {days.map((x) => {
+          const end = weekday(x.day) === 0 || weekday(x.day) === 6
+          return (
+            <button
+              key={x.day}
+              type="button"
+              className={`rh-ls__daycol${end ? ' rh-ls__daycol--end' : ''}`}
+              aria-pressed={picked === x.day}
+              aria-label={`${dayWord(x.day, true)}: ${x.minutes ? hm(x.minutes) : 'nothing'}`}
+              title={`${dayWord(x.day)}: ${hm(x.minutes)}`}
+              disabled={!x.minutes && picked !== x.day}
+              onClick={() => onPick(x.day)}
+            >
+              {x.minutes > 0 && <i style={{ height: `${Math.max(3, (x.minutes / top) * 100)}%` }} />}
+            </button>
+          )
+        })}
+      </div>
+      <div className="rh-ls__ticks" style={{ '--n': n } as CSSProperties} aria-hidden="true">
+        {days.map((x, i) =>
+          tick(x.day, i) ? (
+            <span key={x.day} style={{ gridColumnStart: i + 1 }} data-picked={picked === x.day || undefined}>
+              {tickWord(x.day)}
+            </span>
+          ) : null,
+        )}
+      </div>
+    </section>
+  )
+}
+
 function NowPlaying({ play }: { play: Play }) {
   return (
     <section className="rh-ls__now" aria-label="Playing now">
-      <span className="rh-ls__eq" aria-hidden="true">
-        <i />
-        <i />
-        <i />
+      <span className="rh-ls__window" aria-hidden="true">
+        <svg className="rh-ls__record" viewBox="0 0 40 40">
+          <circle cx="20" cy="20" r="18" className="rh-ls__vinyl" />
+          {[15.5, 13, 10.5].map((r) => (
+            <circle key={r} cx="20" cy="20" r={r} className="rh-ls__groove" />
+          ))}
+          <path d="M20 4.5 A15.5 15.5 0 0 1 33.4 12.2" className="rh-ls__sheen" />
+          <circle cx="20" cy="20" r="6.5" className="rh-ls__label" />
+          <circle cx="20" cy="20" r="1.2" className="rh-ls__spindle" />
+        </svg>
       </span>
       <span className="rh-ls__nowtext">
-        <span className="rhythm__h">Playing now · {play.source}</span>
+        <span className="rh-ls__nowhead">
+          <span className="rh-ls__light" />
+          Playing now on {play.source}
+        </span>
         <strong>
           <Secret>{play.title || play.source}</Secret>
         </strong>
@@ -198,29 +494,10 @@ function NowPlaying({ play }: { play: Play }) {
           </span>
         )}
       </span>
-      <span className="rh-ls__nowlen">since {clock(play.start)}</span>
-    </section>
-  )
-}
-
-/** Columns for a span's minutes: a bar per day or per hour, the largest full height. */
-function Columns({ title, bars, ends }: { title: string; bars: { key: string; n: number; tip: string }[]; ends: string[] }) {
-  const top = Math.max(1, ...bars.map((b) => b.n))
-  return (
-    <section className="rhythm__section rh-ls__chart">
-      <h3 className="rhythm__h">{title}</h3>
-      <div className="rh-ls__cols" role="img" aria-label={`${title}: ${bars.filter((b) => b.n).map((b) => b.tip).join(', ') || 'nothing'}`}>
-        {bars.map((b) => (
-          <span key={b.key} title={b.tip}>
-            <i className="rh-music" style={{ height: `${(b.n / top) * 100}%` }} />
-          </span>
-        ))}
-      </div>
-      <div className="rh-ls__ends" aria-hidden="true">
-        {ends.map((e) => (
-          <span key={e}>{e}</span>
-        ))}
-      </div>
+      <span className="rh-ls__nowlen">
+        since {clock(play.start)}
+        <span className="rh-ls__sub">{hm(play.minutes)}</span>
+      </span>
     </section>
   )
 }
@@ -237,24 +514,34 @@ function useMore<T>(rows: T[]) {
   return [rows.slice(0, shown), foot] as const
 }
 
-function Artists({ rows, onPick }: { rows: { name: string; minutes: number }[]; onPick: (name: string) => void }) {
+function Artists({ rows, total, onPick }: { rows: Artist[]; total: number; onPick: (name: string) => void }) {
   const [shown, foot] = useMore(rows)
-  const top = Math.max(1, ...rows.map((r) => r.minutes))
   if (!rows.length) return <p className="sheet__empty">No artist by that name.</p>
   return (
     <>
       <ol className="rh-ls__list">
         {shown.map((a, i) => (
           <li key={a.name}>
-            <button type="button" className="rh-ls__row" onClick={() => onPick(a.name)} title={`${a.name}'s tracks`}>
+            <button type="button" className={`rh-ls__row${i === 0 ? ' rh-ls__row--lead' : ''}`} onClick={() => onPick(a.name)} title={`Only ${a.name}`}>
               <span className="rh-ls__rank">{i + 1}</span>
               <span className="rh-ls__name">
-                <Secret>{a.name}</Secret>
+                <span className="rh-ls__title">
+                  <Secret>{a.name}</Secret>
+                </span>
+                {a.plays > 0 && (
+                  <span className="rh-ls__sub">
+                    {plural(a.tracks, 'track')} · {plural(a.plays, 'play')}
+                    {a.last !== null && <> · last {dayWord(localDay(a.last))}</>}
+                  </span>
+                )}
               </span>
-              <span className="rhythm__bar rh-ls__meter">
-                <i className="rh-music" style={{ width: `${(a.minutes / top) * 100}%` }} />
+              <span className="rh-ls__meter" aria-hidden="true">
+                <i className="rh-music" style={{ width: `${(a.minutes / Math.max(1, total)) * 100}%` }} />
               </span>
-              <span className="rh-ls__val">{hm(a.minutes)}</span>
+              <span className="rh-ls__val">
+                {hm(a.minutes)}
+                <span className="rh-ls__share">{share(a.minutes, total)}</span>
+              </span>
             </button>
           </li>
         ))}
@@ -264,21 +551,22 @@ function Artists({ rows, onPick }: { rows: { name: string; minutes: number }[]; 
   )
 }
 
-function Tracks({ rows, onPick }: { rows: Track[]; onPick: (artist: string) => void }) {
+function Tracks({ rows, total, onPick }: { rows: Track[]; total: number; onPick: (artist: string) => void }) {
   const [shown, foot] = useMore(rows)
-  const top = Math.max(1, ...rows.map((r) => r.minutes))
   if (!rows.length) return <p className="sheet__empty">No track by that name.</p>
   return (
     <>
       <ol className="rh-ls__list">
         {shown.map((t, i) => (
-          <li key={`${t.source}|${t.artist}|${t.title}`} className="rh-ls__row">
+          <li key={`${t.source}|${t.artist}|${t.title}`} className={`rh-ls__row${i === 0 ? ' rh-ls__row--lead' : ''}`}>
             <span className="rh-ls__rank">{i + 1}</span>
             <span className="rh-ls__name">
-              <Secret>{t.title}</Secret>
+              <span className="rh-ls__title">
+                <Secret>{t.title}</Secret>
+              </span>
               <span className="rh-ls__sub">
                 {t.artist ? (
-                  <button type="button" className="rh-ls__link" onClick={() => onPick(t.artist)}>
+                  <button type="button" className="rh-ls__link" onClick={() => onPick(t.artist)} title={`Only ${t.artist}`}>
                     <Secret>{t.artist}</Secret>
                   </button>
                 ) : (
@@ -287,14 +575,12 @@ function Tracks({ rows, onPick }: { rows: Track[]; onPick: (artist: string) => v
                 · {t.source} · last {dayWord(localDay(t.last))}
               </span>
             </span>
-            <span className="rhythm__bar rh-ls__meter">
-              <i className="rh-music" style={{ width: `${(t.minutes / top) * 100}%` }} />
+            <span className="rh-ls__meter" aria-hidden="true">
+              <i className="rh-music" style={{ width: `${(t.minutes / Math.max(1, total)) * 100}%` }} />
             </span>
             <span className="rh-ls__val">
               {hm(t.minutes)}
-              <span className="rh-ls__sub">
-                {t.plays} play{t.plays > 1 ? 's' : ''}
-              </span>
+              <span className="rh-ls__share">{plural(t.plays, 'play')}</span>
             </span>
           </li>
         ))}
@@ -305,7 +591,7 @@ function Tracks({ rows, onPick }: { rows: Track[]; onPick: (artist: string) => v
 }
 
 /** The plays, newest first, under a heading per day. */
-function History({ plays, more }: { plays: Play[]; more: number }) {
+function History({ plays, more, onPick }: { plays: Play[]; more: number; onPick: (artist: string) => void }) {
   const [shown, foot] = useMore(plays)
   const { on: streaming } = useStreaming()
   const byDay = useMemo(() => {
@@ -333,9 +619,18 @@ function History({ plays, more }: { plays: Play[]; more: number }) {
                   {clock(p.start)} – {clock(p.end)}
                 </span>
                 <span className="rh-ls__name">
-                  <Secret>{p.title || p.source}</Secret>
+                  <span className="rh-ls__title">
+                    <Secret>{p.title || p.source}</Secret>
+                  </span>
                   <span className="rh-ls__sub">
-                    <Secret>{p.artist || 'unknown artist'}</Secret> · {p.source}
+                    {p.artist ? (
+                      <button type="button" className="rh-ls__link" onClick={() => onPick(p.artist)} title={`Only ${p.artist}`}>
+                        <Secret>{p.artist}</Secret>
+                      </button>
+                    ) : (
+                      'unknown artist'
+                    )}{' '}
+                    · {p.source}
                   </span>
                 </span>
                 <span className="rh-ls__val">{hm(p.minutes)}</span>

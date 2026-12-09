@@ -681,11 +681,21 @@ MAX_PLAYS = 1000  # plays listed for a span, newest first
 PLAY_GAP = 2 * MINUTE  # a pause this long or shorter keeps a track one play
 
 
-def listening(n_days: int = 7, tz: str = '', now: datetime | None = None) -> dict:
+WEEK_PARTS = {'weekdays': frozenset(range(5)), 'weekends': frozenset((5, 6))}
+
+
+def listening(n_days: int = 7, tz: str = '', now: datetime | None = None, *, source: str = '', artist: str = '',
+              day: str = '', hours: list[int] | None = None, week: str = '') -> dict:
     """What you listened to over the last `n_days` calendar days (today included) in the time zone `tz`: minutes in
     all, by source, artist and track, by day and by hour of the day; the plays (a track heard with no pause over
-    PLAY_GAP), newest first; and what plays now. Tracks and plays only while minutes are kept (`cutoff`); before it,
-    the hours' sources and artists."""
+    PLAY_GAP), newest first; the longest stretch of music; and what plays now. Tracks and plays only while minutes are
+    kept (`cutoff`); before it, the hours' sources and artists.
+
+    Narrowed to one `source`, one `artist`, one `day` (YYYY-MM-DD, in the span), some `hours` of the day (0-23) or the
+    `week`'s weekdays or weekends. Each chart leaves out its own filter, so it still shows what can be picked: `sources`
+    ignores the source, `by_day` the day, `by_hour` the hours. The hours before the cutoff don't say which artist played
+    on which source: an artist leaves them out, and a source keeps only their minutes, not their artists (`partial`).
+    Now playing ignores the filters. Raises ValueError for a filter it can't read."""
     n = max(1, min(int(n_days), MAX_LISTEN_DAYS))
     zone = daily._zone(tz)
     now = now or datetime.now(timezone.utc)
@@ -693,67 +703,128 @@ def listening(n_days: int = 7, tz: str = '', now: datetime | None = None) -> dic
     first_day = today - timedelta(days=n - 1)
     start, end = _midnight(first_day, zone), _midnight(today + timedelta(days=1), zone)
     cutoff = _cutoff(now)
-    sources, artists = Counter(), Counter()
-    days = {first_day + timedelta(days=i): Counter() for i in range(n)}
-    hours = [0] * 24
+    picked = date.fromisoformat(day) if day else None
+    if picked and not first_day <= picked <= today:
+        raise ValueError('The day is outside the span.')
+    hour_set = frozenset(hours) if hours else None
+    if hour_set and not all(isinstance(h, int) and 0 <= h <= 23 for h in hour_set):
+        raise ValueError('Hours are 0 to 23.')
+    if week and week not in WEEK_PARTS:
+        raise ValueError('week is weekdays or weekends.')
+    week_set = WEEK_PARTS.get(week)
 
-    def count(t: datetime, by: dict):
-        local = t.astimezone(zone)
-        sources.update(by)
-        if local.date() in days:
-            days[local.date()].update(by)
-        hours[local.hour] += sum(by.values())
+    sources, all_sources, artists = Counter(), Counter(), Counter()
+    days = {first_day + timedelta(days=i): 0 for i in range(n)}
+    hour_minutes = [0] * 24
+    partial = False
+
+    def fits(local: datetime, skip: str = '') -> bool:
+        return ((skip == 'day' or picked is None or local.date() == picked)
+                and (skip == 'hour' or hour_set is None or local.hour in hour_set)
+                and (week_set is None or local.weekday() in week_set))
+
+    def count(local: datetime, by: dict, source_ok: bool) -> bool:
+        """Count `by` (minutes by source) where each chart wants it; True when it is in the filtered whole."""
+        n_by = sum(by.values())
+        in_time = fits(local)
+        if in_time:
+            all_sources.update(by)
+        if not source_ok:
+            return False
+        if fits(local, 'day') and local.date() in days:
+            days[local.date()] += n_by
+        if fits(local, 'hour'):
+            hour_minutes[local.hour] += n_by
+        if in_time:
+            sources.update(by)
+        return in_time
 
     for h in RhythmHour.objects.filter(t__gte=start, t__lt=min(end, cutoff)):
-        if h.data.get('music'):
-            count(h.t, h.data['music'])
+        music = h.data.get('music')
+        if not music:
+            continue
+        if artist:
+            partial = True
+            continue
+        if source:
+            partial = True
+            music = {source: music[source]} if source in music else {}
+            if not music:
+                continue
+        if count(h.t.astimezone(zone), music, True) and not source:
             artists.update(h.data.get('artists') or {})
 
     rows, _ = _resolve(max(start, cutoff), end)
     tracks: dict[tuple, dict] = {}
+    by_artist: dict[str, dict] = {}
     plays: list[dict] = []
+    stretch = longest = None
+    run = None  # the play now, whatever the filters
     for t in sorted(rows):
         r = rows[t]
         if not r['music']:
             continue
-        count(t, {r['music']: 1})
+        key = (r['track'], r['artist'], r['music'])
+        run = run if run and run['key'] == key and t - run['end'] <= PLAY_GAP else {'key': key, 'start': t, 'minutes': 0}
+        run['end'], run['minutes'] = t + MINUTE, run['minutes'] + 1
+        if artist and r['artist'] != artist:
+            continue
+        if not count(t.astimezone(zone), {r['music']: 1}, not source or r['music'] == source):
+            continue
         if r['artist']:
             artists[r['artist']] += 1
-        key = (r['track'], r['artist'], r['music'])
         last = plays[-1] if plays else None
-        if last and last['key'] == key and t - last['end'] <= PLAY_GAP:
-            last['end'], last['minutes'] = t + MINUTE, last['minutes'] + 1
-        else:
+        new_play = not (last and last['key'] == key and t - last['end'] <= PLAY_GAP)
+        if new_play:
             last = {'key': key, 'start': t, 'end': t + MINUTE, 'minutes': 1}
             plays.append(last)
+        else:
+            last['end'], last['minutes'] = t + MINUTE, last['minutes'] + 1
+        if stretch and t - stretch['end'] <= PLAY_GAP:
+            stretch['end'], stretch['minutes'] = t + MINUTE, stretch['minutes'] + 1
+        else:
+            stretch = {'start': t, 'end': t + MINUTE, 'minutes': 1}
+        if not longest or stretch['minutes'] > longest['minutes']:
+            longest = stretch
+        if r['artist']:
+            a = by_artist.setdefault(r['artist'], {'tracks': set(), 'plays': 0, 'last': t})
+            a['last'] = t
+            a['plays'] += new_play
             if r['track']:
-                tracks.setdefault(key, {'minutes': 0, 'plays': 0, 'last': t})['plays'] += 1
+                a['tracks'].add(r['track'])
         if r['track']:
-            tr = tracks[key]
+            tr = tracks.setdefault(key, {'minutes': 0, 'plays': 0, 'first': t, 'last': t})
             tr['minutes'] += 1
+            tr['plays'] += new_play
             tr['last'] = t
 
     def play(p: dict) -> dict:
-        title, artist, source = p['key']
-        return {'start': _ms(p['start']), 'end': _ms(p['end']), 'minutes': p['minutes'], 'title': title, 'artist': artist,
-                'source': source}
+        title, by, where = p['key']
+        return {'start': _ms(p['start']), 'end': _ms(p['end']), 'minutes': p['minutes'], 'title': title, 'artist': by,
+                'source': where}
 
-    now_playing = plays[-1] if plays and now - plays[-1]['end'] <= PLAY_GAP else None
+    def artist_row(name: str, minutes: int) -> dict:
+        a = by_artist.get(name)
+        return {'name': name, 'minutes': minutes, 'tracks': len(a['tracks']) if a else 0, 'plays': a['plays'] if a else 0,
+                'last': _ms(a['last']) if a else None}
+
     ranked = sorted(tracks.items(), key=lambda kv: (-kv[1]['minutes'], -kv[1]['plays']))
     return {
-        'tz': str(zone), 'days': n, 'start': _ms(start), 'end': _ms(end), 'cutoff': _ms(cutoff),
+        'tz': str(zone), 'days': n, 'start': _ms(start), 'end': _ms(end), 'cutoff': _ms(cutoff), 'partial': partial,
         'total': sum(sources.values()),
         'sources': dict(sources.most_common()),
-        'artists': [{'name': a, 'minutes': m} for a, m in artists.most_common(TOP_LISTEN)],
+        'all_sources': dict(all_sources.most_common()),
+        'artists': [artist_row(a, m) for a, m in artists.most_common(TOP_LISTEN)],
         'artist_count': len(artists),
-        'tracks': [{'title': t, 'artist': a, 'source': s, 'minutes': v['minutes'], 'plays': v['plays'], 'last': _ms(v['last'])}
-                   for (t, a, s), v in ranked[:TOP_LISTEN]],
+        'tracks': [{'title': t, 'artist': a, 'source': s, 'minutes': v['minutes'], 'plays': v['plays'], 'first': _ms(v['first']),
+                    'last': _ms(v['last'])} for (t, a, s), v in ranked[:TOP_LISTEN]],
         'track_count': len(tracks),
-        'by_day': [{'day': d.isoformat(), 'minutes': sum(c.values()), 'sources': dict(c.most_common())} for d, c in sorted(days.items())],
-        'by_hour': hours,
+        'by_day': [{'day': d.isoformat(), 'minutes': m} for d, m in sorted(days.items())],
+        'by_hour': hour_minutes,
         'plays': [play(p) for p in reversed(plays[-MAX_PLAYS:])],
         'play_count': len(plays),
-        'now': play(now_playing) if now_playing else None,
+        'longest': {'start': _ms(longest['start']), 'end': _ms(longest['end']), 'minutes': longest['minutes']} if longest else None,
+        'now': play(run) if run and now - run['end'] <= PLAY_GAP else None,
     }
 
 

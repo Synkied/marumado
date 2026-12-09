@@ -817,14 +817,21 @@ def rhythm_day(request):
 
 @api_view(['GET', 'DELETE'])
 def rhythm_music(request):
-    """GET: what you listened to over the last `?days=` days (7 by default, 366 at most), in the time zone `?tz=`.
+    """GET: what you listened to over the last `?days=` days (7 by default, 366 at most), in the time zone `?tz=`;
+    narrowed by `?source=`, `?artist=`, `?day=YYYY-MM-DD`, `?hours=22,23,0` and `?week=weekdays|weekends`.
     DELETE: forget what you listened to: every track, artist and source rhythm kept (core/rhythm.py)."""
     if request.method == 'GET':
+        q = request.query_params
         try:
-            n = int(request.query_params.get('days', '7'))
+            n = int(q.get('days', '7'))
+            hours = [int(h) for h in q.get('hours', '').split(',') if h.strip()]
         except ValueError:
-            return Response({'detail': 'days is a number.'}, status=400)
-        return Response(rhythm.listening(n, request.query_params.get('tz', '')))
+            return Response({'detail': 'days and hours are numbers.'}, status=400)
+        try:
+            return Response(rhythm.listening(n, q.get('tz', ''), source=q.get('source', '')[:200], artist=q.get('artist', '')[:500],
+                                             day=q.get('day', ''), hours=hours, week=q.get('week', '')))
+        except ValueError as e:
+            return Response({'detail': str(e)}, status=400)
     return Response({'forgotten': rhythm.forget_music()})
 
 
