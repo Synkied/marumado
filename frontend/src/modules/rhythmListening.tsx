@@ -470,14 +470,21 @@ function NowPlaying({ play }: { play: Play }) {
   return (
     <section className="rh-ls__now" aria-label="Playing now">
       <span className="rh-ls__window" aria-hidden="true">
-        <svg className="rh-ls__record" viewBox="0 0 40 40">
-          <circle cx="20" cy="20" r="18" className="rh-ls__vinyl" />
-          {[15.5, 13, 10.5].map((r) => (
-            <circle key={r} cx="20" cy="20" r={r} className="rh-ls__groove" />
-          ))}
+        {/* Only this plain box turns, on its own compositor layer: the page never repaints while it spins. */}
+        <span className="rh-ls__record">
+          <svg viewBox="0 0 40 40">
+            <circle cx="20" cy="20" r="18" className="rh-ls__vinyl" />
+            {[15.5, 13, 10.5].map((r) => (
+              <circle key={r} cx="20" cy="20" r={r} className="rh-ls__groove" />
+            ))}
+            <circle cx="20" cy="20" r="6.5" className="rh-ls__label" />
+            <rect x="19.4" y="14.6" width="1.2" height="3" rx="0.6" className="rh-ls__spindle" />
+            <circle cx="20" cy="20" r="1.2" className="rh-ls__spindle" />
+          </svg>
+        </span>
+        {/* The light catches the record from one side, so the sheen holds still. */}
+        <svg className="rh-ls__glint" viewBox="0 0 40 40">
           <path d="M20 4.5 A15.5 15.5 0 0 1 33.4 12.2" className="rh-ls__sheen" />
-          <circle cx="20" cy="20" r="6.5" className="rh-ls__label" />
-          <circle cx="20" cy="20" r="1.2" className="rh-ls__spindle" />
         </svg>
       </span>
       <span className="rh-ls__nowtext">
