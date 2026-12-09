@@ -6,6 +6,7 @@ from datetime import timedelta
 from unittest import mock
 
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from . import herdr, monitor, plans, tasks, terminal, transcripts
@@ -465,6 +466,20 @@ class PlanTests(TestCase):
         with mock.patch.object(herdr, 'agents', return_value=agents(('w9:p1', 'mine', 'claude', 'done', ''))):
             self.api.post(f'/api/tasks/{second.json()["id"]}/go')
         self.assertEqual(self.prompted[-1], ('w9:p1', 'Then release'))
+
+    def test_a_step_queued_for_later_waits_for_its_time(self):
+        free = ('w9:p1', 'mine', 'claude', 'idle', '')
+        later = timezone.now() + timedelta(hours=2)
+        with mock.patch.object(herdr, 'agents', return_value=agents(free)):
+            made = self.api.post('/api/agents/w9:p1/queue', {'title': 'Nightly cleanup', 'start_at': later.isoformat(), 'source': 0}, format='json')
+            asap = self.api.post('/api/agents/w9:p1/queue', {'title': 'Then this', 'start_at': '', 'source': 0}, format='json')
+        self.assertEqual(made.status_code, 201, made.content)
+        self.assertEqual([(q['title'], bool(q['start_at'])) for q in asap.json()['queued']], [('Nightly cleanup', True), ('Then this', False)])
+        self.tick(free)
+        self.assertEqual(self.prompted, [], 'not before its time, and the one after it waits')
+        with mock.patch.object(tasks, '_now', return_value=later + timedelta(seconds=1)):
+            self.tick(free)
+        self.assertEqual(self.prompted, [('w9:p1', 'Nightly cleanup')])
 
     def test_steps_are_written_as_prompts(self):
         plan = self.api.post('/api/plans', {'title': 'Ship it', 'project': self.project.id, 'kind': 'claude'}, format='json').json()

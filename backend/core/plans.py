@@ -16,6 +16,7 @@ the owner, keeps the step queued. A failed step holds back the rows under it; th
 A plan given a start time (start_at) starts by itself when that time comes, as if the owner pressed Start.
 A step marked `ask` doesn't start by itself: when its turn comes it waits for the owner's go (go()), so they can
 check the steps above it first.
+A step given a start time (start_at) doesn't start before it, and the steps after it wait for it as usual.
 An agent's own queue is a plan too (queue_for): steps queued from the agent's page, one row each, all on that agent.
 A plan whose steps are all done puts itself away (archive_done) once nothing has happened to them for AUTO_ARCHIVE.
 """
@@ -131,6 +132,8 @@ def _try(plan: Plan, step: Task, row: list[Task], layout: list[list[Task]], agen
             return
     if step.ask and not step.go:
         return  # its turn has come: it waits for the owner's go
+    if step.start_at and step.start_at > tasks._now():
+        return  # not before its time
     who, worktree = None, ''
     if step.runner == 'agent':
         who = (step.want_source, step.want_pane)
@@ -237,9 +240,9 @@ def go(step: Task) -> None:
     tasks.event(step, 'moved', 'Go given')
 
 
-def queue_for(source: int, pane_id: str, agent: dict, project, title: str, prompt: str = '', ask: bool = False) -> Task:
+def queue_for(source: int, pane_id: str, agent: dict, project, title: str, prompt: str = '', ask: bool = False, start_at=None) -> Task:
     """Queue a step on an open agent: into its own queue (a plan made for it the first time), after what is already
-    queued there. It starts when the agent is free and the steps before it are finished."""
+    queued there. It starts when the agent is free and the steps before it are finished, and not before `start_at`."""
     with transaction.atomic():
         plan = Plan.objects.filter(pane_id=pane_id, pane_source=source, archived_at__isnull=True).order_by('-id').first()
         if plan is None:
@@ -249,7 +252,7 @@ def queue_for(source: int, pane_id: str, agent: dict, project, title: str, promp
                 kind=agent['kind'] if agent.get('kind') in herdr.AGENT_KINDS else 'claude',
             )
         step = Task.objects.create(title=title, prompt=prompt, project=plan.project or project, runner='agent', want_pane=pane_id,
-                                   want_source=source, ask=ask)
+                                   want_source=source, ask=ask, start_at=start_at)
         tasks.event(step, 'created', f'Queued for {agent.get("name") or agent.get("kind") or pane_id}')
         arrange(plan, [[t.id for t in row] for row in rows(plan)] + [[step.id]])
     step.refresh_from_db()

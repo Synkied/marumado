@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Icon } from '../components/Icon'
 import { agentKey, sourceOf } from '../lib/agents'
 import { api } from '../lib/api'
+import { dateTimeInputs, fromInputs, untilLabel, whenLabel } from '../lib/reminders'
 import { useHub } from '../lib/hub'
 import type { Agent, Plan, QueuedStep } from '../lib/types'
 import { usePoll } from '../lib/usePoll'
@@ -108,6 +109,9 @@ function AgentQueue({ agent, open }: { agent: Agent; open: (plan: number) => voi
   const control = (agents?.terminal ?? 'control') === 'control'
   const [text, setText] = useState('')
   const [ask, setAsk] = useState(rememberedAsk)
+  // When it may start: as soon as possible (the default), or not before a day and time.
+  const [later, setLater] = useState(false)
+  const [at, setAt] = useState(() => dateTimeInputs(new Date(Math.ceil((Date.now() + 3_600_000) / 900_000) * 900_000)))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   // The queue as the last "Queue it" answered it: shown until the listing of the agents, asked again, has it too.
@@ -120,14 +124,18 @@ function AgentQueue({ agent, open }: { agent: Agent; open: (plan: number) => voi
     e?.preventDefault()
     // All of it is the prompt; its first line names the step.
     if (!text.trim()) return
+    const startAt = later ? fromInputs(at.date, at.time) : null
+    if (later && !startAt) return setError('Pick a day and a time, or ASAP.')
+    if (startAt && Date.parse(startAt) <= Date.now()) return setError('That time has passed: pick a later one, or ASAP.')
     setBusy(true)
     setError('')
     try {
       const made = await api<{ queued: QueuedStep[] }>(`agents/${encodeURIComponent(a.pane_id)}/queue`, {
         method: 'POST',
-        json: { prompt: text.trim(), ask, source: sourceOf(a) },
+        json: { prompt: text.trim(), ask, start_at: startAt, source: sourceOf(a) },
       })
       setText('')
+      setLater(false)
       setFresh(made.queued)
       const mine = ++sent.current
       refreshAgents().finally(() => mine === sent.current && setFresh(null))
@@ -163,6 +171,26 @@ function AgentQueue({ agent, open }: { agent: Agent; open: (plan: number) => voi
           />
         </label>
         <div className="pqueue__bar">
+          <span className="pqueue__start">
+            <span className="seg" role="group" aria-label="When it may start">
+              <button type="button" className="seg__btn" aria-pressed={!later} onClick={() => setLater(false)}>
+                ASAP
+              </button>
+              <button type="button" className="seg__btn" aria-pressed={later} onClick={() => setLater(true)}>
+                At…
+              </button>
+            </span>
+            {later && (
+              <>
+                <span className="field">
+                  <input type="date" value={at.date} onChange={(e) => setAt({ ...at, date: e.target.value })} aria-label="Day" required />
+                </span>
+                <span className="field">
+                  <input type="time" value={at.time} onChange={(e) => setAt({ ...at, time: e.target.value })} aria-label="Time" required />
+                </span>
+              </>
+            )}
+          </span>
           <label className="field field--check">
             <input
               type="checkbox"
@@ -183,7 +211,9 @@ function AgentQueue({ agent, open }: { agent: Agent; open: (plan: number) => voi
             ? 'Giving tasks to agents is turned off here (MARUMADO_HERDR_TERMINAL).'
             : gone
               ? 'This agent was closed.'
-              : `${queued.length ? `After the ${queued.length === 1 ? 'step' : `${queued.length} steps`} below. ` : ''}${when}${ask ? ', once you say go' : ''}.`}
+              : later
+                ? `${queued.length ? `After the ${queued.length === 1 ? 'step' : `${queued.length} steps`} below, and n` : 'N'}ot before ${at.date && at.time ? whenLabel(fromInputs(at.date, at.time) ?? '') : 'the time you pick'}, once ${nameOf(a)} is free${ask ? ' and you say go' : ''}.`
+                : `${queued.length ? `After the ${queued.length === 1 ? 'step' : `${queued.length} steps`} below. ` : ''}${when}${ask ? ', once you say go' : ''}.`}
         </p>
         {error && <p className="notice signal-text">{error}</p>}
       </form>
@@ -222,6 +252,12 @@ function AgentQueue({ agent, open }: { agent: Agent; open: (plan: number) => voi
                   </a>
                   <span className={`pqueue__sub${q.asking ? ' signal-text' : ''}`}>
                     {q.asking ? 'its turn has come: waits for your go' : i === 0 ? 'next' : 'after the one above'}
+                    {q.start_at && !q.asking && Date.parse(q.start_at) > Date.now() && (
+                      <span title={new Date(q.start_at).toLocaleString()}>
+                        {' · not before '}
+                        {whenLabel(q.start_at)} ({untilLabel(q.start_at)})
+                      </span>
+                    )}
                     {q.plan !== own?.id && (
                       <>
                         {' · '}

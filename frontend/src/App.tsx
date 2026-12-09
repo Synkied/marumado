@@ -5,6 +5,7 @@ import { Dial } from './components/Dial'
 import { HistoryArrows } from './components/HistoryArrows'
 import { Icon } from './components/Icon'
 import { Palette } from './components/Palette'
+import { Reminders } from './components/Reminders'
 import { Toasts } from './components/Toasts'
 import { TokenGate } from './components/TokenGate'
 import { logOut } from './lib/api'
@@ -321,6 +322,7 @@ export default function App() {
               weather={weather.data}
               onWeatherChange={() => void weather.refresh()}
             />
+            <Reminders />
             <LockButton />
           </div>
           <WorkDials active={activeModule} />

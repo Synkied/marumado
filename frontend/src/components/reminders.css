@@ -1,0 +1,243 @@
+/* Reminders: the alarm key in the top bar, its menu (dropped like the appearance menu), and the due reminders pinned
+   under the bar until each is done or put off. */
+
+.reminders {
+  position: relative;
+  flex: none;
+}
+
+.reminders__key {
+  position: relative;
+}
+
+/* Something is set: the key's ink darkens, so a glance says a reminder is coming. */
+.reminders__key--set {
+  color: var(--ink);
+}
+
+.reminders__menu {
+  position: absolute;
+  top: calc(100% + var(--sp-4));
+  left: 0;
+  z-index: 1050;
+  display: grid;
+  gap: var(--sp-10);
+  width: min(400px, calc(100vw - 2 * var(--gutter)));
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+  padding: var(--sp-10);
+  border-radius: var(--radius-xl);
+  background: var(--ground-raised);
+  box-shadow: var(--shadow-float), var(--shadow-panel);
+  color: var(--ink);
+  animation: appearance-in var(--dur-base) var(--ease) 1;
+}
+
+.reminders__section {
+  display: grid;
+  gap: var(--sp-5);
+}
+
+.reminders__label {
+  margin: 0;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--track-caps);
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.reminders__picks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+.reminders__pick {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-sm);
+  padding: 0 var(--sp-6);
+  border: 1px solid var(--rule-soft);
+  border-radius: var(--radius-control);
+  background: var(--well);
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-md);
+  font-variant-numeric: tabular-nums;
+  transition: background-color var(--dur-quick) ease-out, color var(--dur-quick) ease-out, border-color var(--dur-quick) ease-out;
+}
+
+.reminders__pick:hover:not(:disabled) {
+  border-color: var(--solid);
+  background: var(--solid);
+  color: var(--on-solid);
+}
+
+.reminders__pick--edit {
+  padding: 0 var(--sp-4);
+  background: transparent;
+  color: var(--ink-2);
+}
+
+.reminders__at,
+.reminders__presets-edit {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-4);
+}
+
+.reminders__grow {
+  flex: 1 1 8rem;
+}
+
+.reminders__presets-edit > p {
+  flex: 1 1 100%;
+}
+
+.reminders__list {
+  display: grid;
+  gap: var(--sp-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reminders__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-areas: 'text done remove' 'when done remove';
+  align-items: center;
+  column-gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-2) var(--sp-3) var(--sp-5);
+  border-radius: var(--radius-sm);
+}
+
+.reminders__item:hover {
+  background: var(--well);
+}
+
+.reminders__text {
+  grid-area: text;
+  overflow-wrap: anywhere;
+  font-size: var(--text-md);
+}
+
+.reminders__when {
+  grid-area: when;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.reminders__item.is-due .reminders__when {
+  color: var(--signal-text);
+  font-weight: var(--weight-strong);
+}
+
+.reminders__act {
+  display: grid;
+  place-items: center;
+  width: var(--control-sm);
+  height: var(--control-sm);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-2);
+}
+
+.reminders__act:first-of-type {
+  grid-area: done;
+}
+
+.reminders__act:last-of-type {
+  grid-area: remove;
+}
+
+.reminders__act:hover:not(:disabled) {
+  background: var(--solid);
+  color: var(--on-solid);
+}
+
+.reminders__hint {
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--ink-2);
+}
+
+.reminders__fine {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+/* ---------- due: pinned under the top bar, in the alarm pen, until done or put off ---------- */
+
+.reminder-due {
+  position: fixed;
+  top: calc(var(--touch) + 2 * var(--sp-12));
+  right: var(--gutter);
+  z-index: 1060;
+  display: grid;
+  gap: var(--sp-4);
+  width: min(440px, calc(100vw - 2 * var(--gutter)));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reminder-due__card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-5);
+  padding: var(--sp-6) var(--sp-6) var(--sp-6) var(--sp-8);
+  border-left: 4px solid var(--signal);
+  border-radius: var(--radius-control);
+  background: var(--ground-raised);
+  box-shadow: var(--shadow-float), var(--shadow-panel);
+  color: var(--ink);
+  animation: appearance-in var(--dur-base) var(--ease) 1;
+}
+
+.reminder-due__icon {
+  flex: none;
+  color: var(--signal-text);
+}
+
+.reminder-due__body {
+  display: grid;
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.reminder-due__text {
+  overflow-wrap: anywhere;
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+}
+
+.reminder-due__when {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 860px) {
+  .reminders__menu {
+    position: fixed;
+    top: auto;
+    left: var(--gutter);
+    right: var(--gutter);
+    width: auto;
+    margin-top: var(--sp-4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reminders__menu,
+  .reminder-due__card {
+    animation: none;
+  }
+}

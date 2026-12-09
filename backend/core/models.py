@@ -233,6 +233,8 @@ class Task(models.Model):
     # A step that waits for the owner's go when its turn comes (to check the steps above first), and that go.
     ask = models.BooleanField(default=False)
     go = models.BooleanField(default=False)
+    # A step that doesn't start before this time, even when its turn has come (empty: as soon as it can).
+    start_at = models.DateTimeField(null=True, blank=True)
     # The task is still to be sent: the new agent stopped on a question first (trusting the folder, say).
     prompt_pending = models.BooleanField(default=False)
     # The project's git HEAD when the agent got the task, to show what changed since.
@@ -398,3 +400,19 @@ class RhythmEdit(models.Model):
 
     class Meta:
         ordering = ['created_at', 'id']
+
+
+class Reminder(models.Model):
+    """Something to be reminded of at a given time (core/reminders.py): the top bar's bell rings for it once it is due,
+    until it is marked done or put off."""
+
+    text = models.CharField(max_length=300)
+    due_at = models.DateTimeField()
+    done_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['due_at', 'id']
+
+    def __str__(self):
+        return self.text

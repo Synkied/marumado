@@ -126,10 +126,10 @@ class TaskSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'title', 'prompt', 'project', 'project_name', 'state', 'pane_id', 'agent_source', 'agent_name', 'agent_kind',
             'agent_state', 'agent_title', 'live', 'prompt_pending', 'started_at', 'finished_at', 'archived_at', 'created_at', 'updated_at',
-            'plan', 'plan_row', 'plan_col', 'runner', 'want_pane', 'want_source', 'worktree', 'ask', 'go',
+            'plan', 'plan_row', 'plan_col', 'runner', 'want_pane', 'want_source', 'worktree', 'ask', 'go', 'start_at',
             'usage', 'check_state', 'check_tries', 'landed', 'pr_url',
         ]
-        read_only_fields = [f for f in fields if f not in ('title', 'prompt', 'project', 'runner', 'want_pane', 'want_source', 'ask')]
+        read_only_fields = [f for f in fields if f not in ('title', 'prompt', 'project', 'runner', 'want_pane', 'want_source', 'ask', 'start_at')]
 
     def validate(self, attrs):
         runner = attrs.get('runner', getattr(self.instance, 'runner', ''))

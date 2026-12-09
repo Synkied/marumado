@@ -1036,6 +1036,20 @@
   gap: var(--sp-4) var(--sp-6);
 }
 
+/* When it may start: ASAP, or a day and time. */
+.pqueue__start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.pqueue__start .field input {
+  min-height: var(--control-sm);
+  padding: var(--sp-2) var(--sp-4);
+  font-size: var(--text-md);
+}
+
 .pqueue__when {
   margin: 0;
   font-size: var(--text-md);

@@ -238,7 +238,8 @@ export type Agent = {
   queued?: QueuedStep[]
 }
 
-export type QueuedStep = { id: number; title: string; plan: number; asking?: boolean }
+/** `start_at`: not before then (ISO); null: as soon as its turn comes. */
+export type QueuedStep = { id: number; title: string; plan: number; asking?: boolean; start_at?: string | null }
 
 /** control: the browser terminal types into agents; observe: it only watches; off: polled output only. */
 export type TerminalMode = 'control' | 'observe' | 'off'
@@ -329,6 +330,8 @@ export type Task = {
   worktree: string
   /** a step that waits for the owner's go when its turn comes, and whether it was given */
   ask: boolean
+  /** Not before then (ISO); null: as soon as its turn comes. */
+  start_at: string | null
   go: boolean
   /** what its agent used for it, from its session record, as last read */
   usage: Usage | null

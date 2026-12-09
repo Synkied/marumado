@@ -14,8 +14,8 @@ import re
 import httpx
 import psutil
 
-from . import auth, checks, daily, discovery, drops, files, herdr, land, machines, monitor, opener, overview, places, plans, pulse, recap, rhythm, security, tasks, transcripts, weather
-from .models import AgentSource, Machine, Pin, Plan, Project, RhythmEdit, ScanRoot, Skill, Task, UptimeCheck
+from . import auth, checks, daily, discovery, drops, files, herdr, land, machines, monitor, opener, overview, places, plans, pulse, recap, reminders, rhythm, security, tasks, transcripts, weather
+from .models import AgentSource, Machine, Pin, Plan, Project, Reminder, RhythmEdit, ScanRoot, Skill, Task, UptimeCheck
 from .serializers import AgentSourceSerializer, MachineSerializer, PlanSerializer, ProjectSerializer, SkillSerializer, TaskEventSerializer, TaskSerializer, UptimeCheckSerializer
 
 RECENT_CHECKS = 30
@@ -1064,7 +1064,7 @@ def agents(request):
 
 
 def _queued_row(t: Task) -> dict:
-    return {'id': t.id, 'title': t.title, 'plan': t.plan_id, 'asking': t.asking}
+    return {'id': t.id, 'title': t.title, 'plan': t.plan_id, 'asking': t.asking, 'start_at': t.start_at.isoformat() if t.start_at else None}
 
 
 def _projects_of(listed: list[dict]) -> dict[int, Project]:
@@ -1082,8 +1082,9 @@ def _projects_of(listed: list[dict]) -> dict[int, Project]:
 
 @api_view(['POST'])
 def agent_queue(request, pane_id: str):
-    """{prompt, title?, ask?, source}: queue a step on an open agent, to start once it is free and what was queued
-    before it is finished; `ask`: wait for the owner's go first (core/plans.py queue_for)."""
+    """{prompt, title?, ask?, start_at?, source}: queue a step on an open agent, to start once it is free and what was
+    queued before it is finished; `ask`: wait for the owner's go first; `start_at` (ISO, with its offset): not before
+    then, empty for as soon as it can (core/plans.py queue_for)."""
     refused = _control_only('Giving tasks to agents')
     if refused:
         return refused
@@ -1095,10 +1096,12 @@ def agent_queue(request, pane_id: str):
     agent = next((a for a in herdr.agents(only=source)['agents'] if a.get('source', herdr.ENV) == source.id and a['pane_id'] == pane_id), None)
     if agent is None or agent.get('kind') == 'terminal':
         return Response({'detail': 'No such agent open.'}, status=404)
-    made = TaskSerializer(data={'title': request.data.get('title', ''), 'prompt': request.data.get('prompt', '')})
+    made = TaskSerializer(data={'title': request.data.get('title', ''), 'prompt': request.data.get('prompt', ''),
+                                'start_at': request.data.get('start_at') or None})
     made.is_valid(raise_exception=True)
     step = plans.queue_for(source.id, pane_id, agent, _projects_of([agent]).get(id(agent)), made.validated_data['title'],
-                           made.validated_data.get('prompt', ''), ask=bool(request.data.get('ask')))
+                           made.validated_data.get('prompt', ''), ask=bool(request.data.get('ask')),
+                           start_at=made.validated_data.get('start_at'))
     # A free agent starts on it now; one at work or waiting on you can't yet, and the monitor starts it when it can.
     if agent.get('status') in plans.FREE:
         plans.advance()
@@ -1508,3 +1511,42 @@ def agent_changes(request, pane_id: str):
         return Response({'detail': str(exc)}, status=400)
     except RuntimeError as exc:
         return Response({'detail': str(exc)}, status=502)
+
+
+@api_view(['GET', 'POST'])
+def reminders_view(request):
+    """The top bar's reminders (core/reminders.py). GET: all of them and the quick picks. POST {text, due_at} (ISO, with
+    its offset) or {text, in_minutes}: a new one."""
+    if request.method == 'POST':
+        try:
+            reminder = reminders.create(request.data)
+        except ValueError as exc:
+            return Response({'detail': str(exc)}, status=400)
+        return Response(reminders.as_dict(reminder), status=201)
+    return Response(reminders.listing())
+
+
+@api_view(['PATCH', 'DELETE'])
+def reminder_view(request, pk: int):
+    """PATCH {text}, {due_at} or {in_minutes} (put off), {done}. DELETE: forget it."""
+    reminder = Reminder.objects.filter(pk=pk).first()
+    if not reminder:
+        return Response({'detail': 'No such reminder.'}, status=404)
+    if request.method == 'DELETE':
+        reminder.delete()
+        return HttpResponse(status=204)
+    try:
+        reminders.change(reminder, request.data)
+    except ValueError as exc:
+        return Response({'detail': str(exc)}, status=400)
+    return Response(reminders.as_dict(reminder))
+
+
+@api_view(['PUT'])
+def reminder_presets(request):
+    """PUT {presets: [minutes…]}: the quick picks."""
+    try:
+        kept = reminders.set_presets(request.data.get('presets') if isinstance(request.data, dict) else None)
+    except ValueError as exc:
+        return Response({'detail': str(exc)}, status=400)
+    return Response({'presets': kept})

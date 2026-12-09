@@ -274,7 +274,7 @@ fn allow_remote(app: &AppHandle, origin: &str) {
         .remote(format!("{origin}/*"))
         .window("main")
         .window("card");
-    for command in ["login-token", "open-page", "hide-card", "fit-card", "working-since", "reconnect"] {
+    for command in ["login-token", "open-page", "hide-card", "fit-card", "working-since", "reconnect", "remind"] {
         cap = cap.permission(format!("allow-{command}"));
     }
     if let Err(e) = app.add_capability(cap) {
@@ -867,6 +867,17 @@ fn open_page(app: AppHandle, hash: String) {
     show_page(&app, &hash);
 }
 
+/// From Marumado's pages: a reminder fell due (the top bar's alarm). Said on the desktop even with the agents'
+/// notifications turned off: it was asked for.
+#[tauri::command]
+fn remind(app: AppHandle, text: String) {
+    std::thread::spawn(move || {
+        if let Err(e) = notice::notify(&app, "Reminder", if text.trim().is_empty() { " " } else { &text }) {
+            log(&format!("couldn't notify a reminder: {e}"));
+        }
+    });
+}
+
 #[tauri::command]
 fn hide_card(app: AppHandle) {
     hide_card_window(&app);
@@ -941,7 +952,8 @@ fn main() {
             hide_card,
             fit_card,
             working_since,
-            reconnect
+            reconnect,
+            remind
         ])
         .on_window_event(|window, event| match (window.label(), event) {
             // Closing the window keeps the app in the tray; Quit is in the tray's menu.
