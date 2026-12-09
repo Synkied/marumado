@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
+import { useEffect, type CSSProperties, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import { Icon } from '../components/Icon'
 import { api } from '../lib/api'
 import { useHub } from '../lib/hub'
@@ -251,15 +251,18 @@ function DayView({ settings }: { settings: Settings }) {
         <p className="notice">This day is older than 30 days: it is kept by the hour, so there is no timeline to show or edit.</p>
       )}
 
+      <Mix title="Doing" rows={Object.entries(f.categories).map(([k, n]) => [CATEGORY_WORDS[k] ?? k, n, `rh-cat--${k}`])} />
+
       <div className="rhythm__cols">
-        <Breakdown title="Categories" rows={Object.entries(f.categories).map(([k, n]) => [CATEGORY_WORDS[k] ?? k, n, `rh-cat--${k}`])} />
         <Breakdown title="Apps" rows={Object.entries(f.apps).map(([k, n]) => [k, n])} secret />
         <Breakdown title="Projects" rows={Object.entries(f.projects).map(([k, n]) => [names.get(Number(k)) ?? `Project ${k}`, n])} secret />
-        <Breakdown title="Calls" rows={Object.entries(f.calls).map(([k, n]) => [k, n])} />
-        <Breakdown title="Listening" rows={Object.entries(f.music ?? {}).map(([k, n]) => [k, n, 'rh-music'])} />
-        <Breakdown title="Artists" rows={Object.entries(f.artists ?? {}).map(([k, n]) => [k, n, 'rh-music'])} secret />
+        <Breakdown title="Calls" rows={Object.entries(f.calls).map(([k, n]) => [k, n, 'rh-call'])} />
       </div>
 
+      <Mix title="Listening" rows={Object.entries(f.music ?? {}).map(([k, n]) => [k, n, 'rh-music'])} ramp />
+
+      <div className="rhythm__cols">
+        <Breakdown title="Artists" rows={Object.entries(f.artists ?? {}).map(([k, n]) => [k, n, 'rh-music'])} secret />
       {(f.tracks ?? []).length > 0 && (
         <section className="rhythm__section">
           <header className="rhythm__sechead">
@@ -283,6 +286,7 @@ function DayView({ settings }: { settings: Settings }) {
           </ul>
         </section>
       )}
+      </div>
 
       {f.focus.length > 0 && (
         <section className="rhythm__section">
@@ -308,20 +312,87 @@ function DayView({ settings }: { settings: Settings }) {
   )
 }
 
-export function Breakdown({ title, rows, secret }: { title: string; rows: [string, number, string?][]; secret?: boolean }) {
-  if (!rows.length) return null
-  const top = Math.max(...rows.map((r) => r[1]))
+type Row = [string, number, string?]
+
+const pct = (n: number, total: number) => {
+  const p = (n / total) * 100
+  return p >= 1 ? `${Math.round(p)}%` : '<1%'
+}
+const byMinutes = (rows: Row[]) => rows.filter((r) => r[1] > 0).sort((a, b) => b[1] - a[1])
+
+/** A ranking read from the top: the leader at reading size with its share, the next few as rows with a meter of their share,
+ * and the rest folded into one line, so the total always adds up. */
+export function Breakdown({ title, rows, secret, show = 6 }: { title: string; rows: Row[]; secret?: boolean; show?: number }) {
+  const sorted = byMinutes(rows)
+  if (!sorted.length) return null
+  const total = sorted.reduce((a, r) => a + r[1], 0)
+  const name = (label: string) => (secret ? <Secret>{label}</Secret> : label)
+  const [[lead, leadN, leadCls], ...after] = sorted
+  const shown = after.slice(0, show - 1)
+  const folded = after.slice(show - 1)
+  const foldedN = folded.reduce((a, r) => a + r[1], 0)
   return (
-    <section className="rhythm__section">
+    <section className="rhythm__section rh-rank">
       <h3 className="rhythm__h">{title}</h3>
-      <ul className="rhythm__bars">
-        {rows.slice(0, 8).map(([label, n, cls]) => (
+      <div className="rh-rank__lead">
+        <span className="rh-rank__leadname">{name(lead)}</span>
+        <span className="rh-rank__leadval">
+          {hm(leadN)}
+          {sorted.length > 1 && <span className="rh-rank__share">{pct(leadN, total)}</span>}
+        </span>
+        <span className="rh-rank__meter rh-rank__meter--lead" aria-hidden="true">
+          <i className={leadCls} style={{ width: `${(leadN / total) * 100}%` }} />
+        </span>
+      </div>
+      {(shown.length > 0 || folded.length > 0) && (
+        <ol className="rh-rank__rows">
+          {shown.map(([label, n, cls]) => (
+            <li key={label}>
+              <span className="rh-rank__name">{name(label)}</span>
+              <span className="rh-rank__val">{hm(n)}</span>
+              <span className="rh-rank__share">{pct(n, total)}</span>
+              <span className="rh-rank__meter" aria-hidden="true">
+                <i className={cls} style={{ width: `${(n / total) * 100}%` }} />
+              </span>
+            </li>
+          ))}
+          {folded.length > 0 && (
+            <li className="rh-rank__folded">
+              <span className="rh-rank__name">
+                {folded.length} more
+              </span>
+              <span className="rh-rank__val">{hm(foldedN)}</span>
+              <span className="rh-rank__share">{pct(foldedN, total)}</span>
+            </li>
+          )}
+        </ol>
+      )}
+    </section>
+  )
+}
+
+/** The whole as one groove split by its parts, largest first, with the key under it. Parts take their own class's colour
+ * (categories), or with `ramp`, one colour from solid to pale (where music played). */
+export function Mix({ title, rows, secret, ramp }: { title: string; rows: Row[]; secret?: boolean; ramp?: boolean }) {
+  const sorted = byMinutes(rows)
+  if (!sorted.length) return null
+  const total = sorted.reduce((a, r) => a + r[1], 0)
+  const tone = (i: number) => (ramp ? ({ '--tone': `${Math.max(100 - i * 22, 25)}%` } as CSSProperties) : undefined)
+  return (
+    <section className="rhythm__section rh-mix">
+      <h3 className="rhythm__h">{title}</h3>
+      <div className="rh-mix__groove" aria-hidden="true">
+        {sorted.map(([label, n, cls], i) => (
+          <i key={label} className={`${cls ?? ''}${ramp ? ' rh-mix__ramp' : ''}`} style={{ flexGrow: n, ...tone(i) }} title={`${label}: ${hm(n)}`} />
+        ))}
+      </div>
+      <ul className="rh-mix__key">
+        {sorted.map(([label, n, cls], i) => (
           <li key={label}>
-            <span className="rhythm__barname">{secret ? <Secret>{label}</Secret> : label}</span>
-            <span className="rhythm__bar">
-              <i className={cls} style={{ width: `${(n / top) * 100}%` }} />
-            </span>
-            <span className="rhythm__barval">{hm(n)}</span>
+            <span className={`rh-mix__swatch ${cls ?? ''}${ramp ? ' rh-mix__ramp' : ''}`} style={tone(i)} />
+            <span className="rh-mix__name">{secret ? <Secret>{label}</Secret> : label}</span>
+            <span className="rh-mix__val">{hm(n)}</span>
+            <span className="rh-rank__share">{pct(n, total)}</span>
           </li>
         ))}
       </ul>
@@ -989,11 +1060,11 @@ function SpanPanel({
 
       {inside.length > 0 && (
         <div className="rh-span__cols">
-          <Breakdown title="Doing" rows={largest(cats).map(([k, n]) => [CATEGORY_WORDS[k] ?? k, n, `rh-cat--${k}`])} />
-          <Breakdown title="Apps" rows={largest(apps).map(([k, n]) => [k, n])} secret />
-          <Breakdown title="Projects" rows={largest(projects).map(([k, n]) => [k, n])} secret />
-          <Breakdown title="Calls" rows={largest(calls).map(([k, n]) => [k, n, 'rh-call'])} />
-          <Breakdown title="Played" rows={largest(tracks).map(([k, n]) => [k, n, 'rh-music'])} secret />
+          <Mix title="Doing" rows={largest(cats, 99).map(([k, n]) => [CATEGORY_WORDS[k] ?? k, n, `rh-cat--${k}`])} />
+          <Breakdown title="Apps" rows={largest(apps, 99).map(([k, n]) => [k, n])} secret />
+          <Breakdown title="Projects" rows={largest(projects, 99).map(([k, n]) => [k, n])} secret />
+          <Breakdown title="Calls" rows={largest(calls, 99).map(([k, n]) => [k, n, 'rh-call'])} />
+          <Breakdown title="Played" rows={largest(tracks, 99).map(([k, n]) => [k, n, 'rh-music'])} secret />
         </div>
       )}
 
