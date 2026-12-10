@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { ConfirmButton } from '../components/ConfirmButton'
 import { Icon } from '../components/Icon'
 import { agentKey, sourceOf } from '../lib/agents'
 import { api } from '../lib/api'
@@ -117,7 +118,9 @@ function AgentQueue({ agent, open }: { agent: Agent; open: (plan: number) => voi
   // The queue as the last "Queue it" answered it: shown until the listing of the agents, asked again, has it too.
   const [fresh, setFresh] = useState<QueuedStep[] | null>(null)
   const sent = useRef(0)
-  const queued = fresh ?? a.queued ?? []
+  // Steps deleted here: hidden at once, before the polled listing drops them too.
+  const [dropped, setDropped] = useState<Set<number>>(() => new Set())
+  const queued = (fresh ?? a.queued ?? []).filter((q) => !dropped.has(q.id))
   const gone = !!agents && !agents.agents.some((x) => agentKey(x) === agentKey(agent))
 
   const queue = async (e?: FormEvent) => {
@@ -145,6 +148,19 @@ function AgentQueue({ agent, open }: { agent: Agent; open: (plan: number) => voi
       setError(err instanceof Error ? err.message : "Couldn't queue it.")
     } finally {
       setBusy(false)
+    }
+  }
+
+  const drop = async (q: QueuedStep) => {
+    setError('')
+    try {
+      await api(`tasks/${q.id}`, { method: 'DELETE' })
+      setDropped((d) => new Set(d).add(q.id))
+      refreshAgents()
+      refreshTasks()
+      plans.refresh()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Couldn't delete “${q.title}”.`)
     }
   }
 
@@ -268,7 +284,13 @@ function AgentQueue({ agent, open }: { agent: Agent; open: (plan: number) => voi
                     )}
                   </span>
                 </span>
-                {q.asking && <GoButton step={q.id} title={q.title} onDone={plans.refresh} />}
+                <span className="pqueue__acts">
+                  {q.asking && <GoButton step={q.id} title={q.title} onDone={plans.refresh} />}
+                  <ConfirmButton className="btn btn--quiet pqueue__drop" onConfirm={() => drop(q)} confirmLabel="Delete it" title={`Delete “${q.title}”: it won't run`}>
+                    <Icon name="trash" size={14} />
+                    <span className="sr-only">Delete “{q.title}”</span>
+                  </ConfirmButton>
+                </span>
               </li>
             ))}
           </ol>

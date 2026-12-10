@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { api, ApiError } from './api'
 
-type PollState<T> = { data: T | undefined; error: ApiError | Error | null; loading: boolean; refresh: () => Promise<void> }
+export type PollState<T> = { data: T | undefined; error: ApiError | Error | null; loading: boolean; refresh: () => Promise<void> }
 
 /** Fetch `path` now and every `ms` while the tab is visible (`background`: hidden too, as often as the browser allows).
     `path` null pauses polling. */

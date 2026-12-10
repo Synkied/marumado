@@ -176,67 +176,6 @@
   outline-offset: 1.5px;
 }
 
-/* ---------- a step's page: where it sits in its plan ---------- */
-
-.tplan {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-8);
-  min-width: 0;
-  padding: var(--sp-6) var(--sp-8);
-  border: 1px solid var(--rule-soft);
-  border-radius: var(--radius-lg);
-  color: var(--ink);
-  text-decoration: none;
-  transition: border-color var(--dur-quick) ease-out, background-color var(--dur-quick) ease-out;
-}
-
-.tplan:hover {
-  border-color: var(--rule);
-  background: var(--ground-raised);
-}
-
-.tplan .pstrip {
-  flex: none;
-}
-
-.tplan__text {
-  flex: 1;
-  display: grid;
-  gap: var(--sp-1);
-  min-width: 0;
-}
-
-.tplan__name {
-  font-weight: var(--weight-strong);
-  overflow-wrap: anywhere;
-}
-
-.tplan__meta {
-  font-size: var(--text-md);
-  color: var(--ink-2);
-  overflow-wrap: anywhere;
-}
-
-.tplan__open {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-3);
-  font-size: var(--text-md);
-  color: var(--ink-2);
-}
-
-.tplan:hover .tplan__open {
-  color: var(--ink);
-}
-
-@media (max-width: 860px) {
-  .tplan__open {
-    display: none;
-  }
-}
-
 /* A queued task's lamp: a dashed ring, like a channel not written yet. */
 .row__lamp--queued {
   border-style: dashed;
@@ -1105,6 +1044,16 @@
   color: var(--signal-text);
 }
 
+.pqueue__acts {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.pqueue__drop:not(.btn--armed) {
+  padding-inline: var(--sp-3);
+}
+
 .pqueue__main {
   display: grid;
   gap: var(--sp-1);
@@ -1524,16 +1473,3 @@
 .plan__check { width: 16ch; font-family: var(--f-mono); }
 .plan__usage { margin-top: calc(-1 * var(--sp-2)); }
 
-/* On a step's page the strip is the plan's map: drawn larger, so the ringed step reads. */
-.tplan .pstrip {
-  gap: var(--sp-3);
-}
-
-.tplan .pstrip__row {
-  gap: var(--sp-2);
-}
-
-.tplan .pstrip__cell {
-  width: 18px;
-  height: 10px;
-}

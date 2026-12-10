@@ -508,6 +508,12 @@ def _rhythm_step(now: float):
     _rhythm_started = True
 
 
+def _watch_step(now: float):
+    # Suspect processes, ports that open, logins and changed files, into the alert tray (core/watch.py).
+    from . import watch
+    watch.tick(now)
+
+
 def ensure_started():
     global _started
     if _started:
@@ -525,6 +531,7 @@ def ensure_started():
         ('tasks', lambda: 4, _tasks_step),
         ('usage', lambda: 30 if _usage_behind else 600, _usage_step),
         ('rhythm', lambda: 60, _rhythm_step),
+        ('security-watch', lambda: 10, _watch_step),
     ]
     from . import machines
     machines.sync()

@@ -1,15 +1,18 @@
-.taskwork { display: grid; gap: var(--sp-5); min-width: 0; }
+.taskwork { display: grid; gap: var(--sp-8); min-width: 0; }
+.taskwork__where { display: grid; gap: var(--sp-4); }
 .taskwork__summary code, .taskwork code { font-family: var(--f-mono); font-size: 0.92em; overflow-wrap: anywhere; }
 .taskwork__commits { margin: 0; }
-.taskwork__usage { margin-top: var(--sp-3); }
-.taskwork__error { white-space: pre-wrap; }
-.taskwork__files { border: 1px solid var(--rule-soft); border-radius: var(--radius-sm); overflow: hidden; }
-.taskwork__layout { border-top: 0; height: min(70vh, 640px); }
-.taskwork__counts { display: inline-flex; gap: var(--sp-2); flex: none; font-family: var(--f-mono); font-size: var(--text-sm); }
-.taskwork__counts span { padding: 0 2px; border-radius: 2px; }
+/* A commit's subject is a sentence: Inter Tight beside its sha in mono. */
+.taskwork__subject { font-family: var(--f-sans); color: var(--ink); }
+/* The plan's check: a light and its words, on one line, with its one action. */
+.taskwork__check { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3) var(--sp-5); margin: 0; font-size: var(--text-md); color: var(--ink-2); }
+.taskwork__check > .row__lamp { flex: none; }
+/* The diff is a well pressed into the sheet: no border, its one shadow. */
+.taskwork__files { border-radius: var(--radius-lg); background: var(--well); box-shadow: var(--shadow-well); overflow: hidden; }
+.taskwork__layout { border-top: 0; height: min(72vh, 720px); }
+.taskwork__counts { display: inline-flex; gap: var(--sp-2); flex: none; font-family: var(--f-mono); font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.taskwork__counts span { padding: 0 var(--sp-1); border-radius: var(--radius-xs); }
 .taskwork__more { padding: var(--sp-3); color: var(--ink-2); font-size: var(--text-sm); }
-.sheet__actions.taskwork__actions { justify-content: flex-start; flex-wrap: wrap; }
 @media (max-width: 640px) {
   .taskwork__layout { height: auto; max-height: 80vh; }
 }
-

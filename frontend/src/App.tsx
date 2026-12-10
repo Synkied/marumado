@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { AlertTray } from './components/AlertTray'
 import { Appearance } from './components/Appearance'
 import { CountBadge } from './components/CountBadge'
 import { Dial } from './components/Dial'
@@ -243,24 +244,6 @@ function WorkDials({ active }: { active?: ModuleId }) {
   )
 }
 
-function StatusBadge() {
-  const { alerts, system, error } = useHub()
-  const { currentMachine } = useMachines()
-  const count = alerts.length
-  const offline = !!error && !system
-  const label = offline ? (currentMachine && !currentMachine.local ? `${currentMachine.name} unreachable` : 'Backend offline') : count ? `${count} ${count === 1 ? 'thing needs' : 'things need'} you` : 'All clear'
-  return (
-    <a className={`badge${count || offline ? ' badge--alert' : ''}`} href="#/alerts" aria-label={label}>
-      <span className="badge__dot" aria-hidden="true" />
-      <span className="badge__caption">{offline ? 'offline' : count ? `${count} ${count === 1 ? 'needs' : 'need'} you` : 'all clear'}</span>
-      {/* The one thing announced as it changes; the sheets themselves stay quiet while they refresh. */}
-      <span className="sr-only" aria-live="polite">
-        {label}
-      </span>
-    </a>
-  )
-}
-
 export default function App() {
   useAgentCallbacks()
   const route = useRoute()
@@ -331,7 +314,7 @@ export default function App() {
             <span className="sr-only">Search</span>
           </button>
           <Vitals />
-          <StatusBadge />
+          <AlertTray />
         </header>
 
         {home ? (

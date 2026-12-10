@@ -26,6 +26,7 @@ urlpatterns = [
     path('usage/recap', views.usage_recap_view),
     path('usage/recap/material', views.usage_recap_material),
     path('security/accept', views.security_accept),
+    path('security/alerts', views.security_alerts),
     path('rhythm/samples', views.rhythm_samples),
     path('rhythm/settings', views.rhythm_settings),
     path('rhythm/day', views.rhythm_day),

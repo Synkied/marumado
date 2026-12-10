@@ -1,10 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AgentChangesModal } from './agentChanges'
 import { Terminal } from '../components/Terminal'
 import { ConfirmButton } from '../components/ConfirmButton'
 import { DotChart } from '../components/DotChart'
 import { CountBadge } from '../components/CountBadge'
 import { Critter } from '../components/Critter'
+import { MoreMenu } from '../components/MoreMenu'
+import { SecurityAlertList } from '../components/AlertTray'
 import { Icon } from '../components/Icon'
 import { Meter } from '../components/Meter'
 import { agentHref, agentKey, CHAT_KINDS, findWorkspace, parseAgentRef, sourceLabel, sourceOf, sourceQuery, sourcesOf, STATE_WORDS, useWorkspace, workspaceLabel } from '../lib/agents'
@@ -75,13 +77,14 @@ export function SheetFor({ route }: { route: Route }) {
 }
 
 function AlertsSheet() {
-  const { alerts, system, error } = useHub()
+  const { alerts, system, error, securityAlerts, refreshSecurityAlerts } = useHub()
+  const watched = (securityAlerts?.alerts ?? []).some((a) => !a.dismissed)
   const { currentMachine, machines, current, select } = useMachines()
   const targets = (machines ?? []).map((m) => m.ssh_target)
   return (
     <div className="sheet">
       <header className="sheet__head">
-        <h2 className="sheet__title">{alerts.length ? 'Needs you' : 'All clear'}</h2>
+        <h2 className="sheet__title">{alerts.length ? 'Needs you' : watched ? 'Alerts' : 'All clear'}</h2>
       </header>
       {error && !system && currentMachine && !currentMachine.local ? (
         <p className="notice">
@@ -93,7 +96,7 @@ function AlertsSheet() {
           <span className="mono">backend/</span>, then this page reconnects by itself.
         </p>
       ) : alerts.length === 0 ? (
-        <p className="sheet__lede">Nothing needs attention. Live sites are up, and disk and memory are within budget.</p>
+        <p className="sheet__lede">Nothing {watched ? 'else ' : ''}needs attention. Live sites are up, and disk and memory are within budget.</p>
       ) : (
         <ul className="list">
           {alerts.map((a) => (
@@ -123,6 +126,9 @@ function AlertsSheet() {
           ))}
         </ul>
       )}
+      <div className="sheet__section">
+        <SecurityAlertList data={securityAlerts} onChange={refreshSecurityAlerts} />
+      </div>
     </div>
   )
 }
@@ -1064,36 +1070,6 @@ function AgentNext({
   )
 }
 
-/** The ⋯ beside the agent's tools: what ends it, kept away from what you use every minute. Each still asks twice. */
-function AgentMore({ children, label }: { children: ReactNode; label: string }) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const away = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false)
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
-    document.addEventListener('mousedown', away)
-    document.addEventListener('keydown', esc)
-    return () => {
-      document.removeEventListener('mousedown', away)
-      document.removeEventListener('keydown', esc)
-    }
-  }, [open])
-  return (
-    <div className="agent-more" ref={ref}>
-      <button type="button" className="tool" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)} title={label}>
-        <Icon name="more" size={18} />
-        <span className="sr-only">{label}</span>
-      </button>
-      {open && (
-        <div className="agent-more__menu" role="group" aria-label={label}>
-          {children}
-        </div>
-      )}
-    </div>
-  )
-}
-
 function AgentsSheet({ sub }: { sub?: string }) {
   const { agents, projects, refreshAgents, needsYou, tasks } = useHub()
   const [closeError, setCloseError] = useState('')
@@ -1428,7 +1404,7 @@ function AgentsSheet({ sub }: { sub?: string }) {
                   </button>
                 )}
                 {mode === 'control' && (
-                  <AgentMore label={current.kind === 'terminal' ? 'Close this terminal' : `Quit or end ${current.kind}`}>
+                  <MoreMenu label={current.kind === 'terminal' ? 'Close this terminal' : `Quit or end ${current.kind}`}>
                     {quitWith && (
                       <ConfirmButton className="btn btn--quiet agent-more__item" confirmLabel={`Quit ${current.kind}: sure?`} onConfirm={quitAgent} title={`Types ${quitWith}; the pane stays, as a terminal`}>
                         <Icon name="stop" size={16} />
@@ -1444,7 +1420,7 @@ function AgentsSheet({ sub }: { sub?: string }) {
                       <Icon name="close" size={16} />
                       {current.kind === 'terminal' ? 'Close this terminal' : 'Close the pane'}
                     </ConfirmButton>
-                  </AgentMore>
+                  </MoreMenu>
                 )}
               </div>
             </div>

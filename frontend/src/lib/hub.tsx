@@ -5,7 +5,7 @@ import { daysSince, PUSH_GRACE_DAYS } from './growth'
 import type { MachineId } from './api'
 import { useMachines } from './machines'
 import { moduleHref } from './route'
-import type { Agent, Agents, Docker, HistoryPoint, Machine, Plan, Port, Project, QueuedStep, SecurityAudit, Skill, System, Task, UsageReport } from './types'
+import type { Agent, Agents, Docker, HistoryPoint, Machine, Plan, Port, Project, QueuedStep, SecurityAlerts, SecurityAudit, Skill, System, Task, UsageReport } from './types'
 import { usePoll } from './usePoll'
 import { activity, atWork } from './work'
 
@@ -55,6 +55,8 @@ type Hub = {
   ports?: Port[]
   docker?: Docker
   security?: SecurityAudit
+  /** what the security watch saw happen, for the alert tray */
+  securityAlerts?: SecurityAlerts
   usage?: UsageReport
   agents?: Agents
   tasks?: Task[]
@@ -66,6 +68,7 @@ type Hub = {
   refreshProjects: () => void
   refreshDocker: () => void
   refreshSecurity: () => Promise<void>
+  refreshSecurityAlerts: () => Promise<void>
   refreshUsage: () => Promise<void>
   refreshSkills: () => void
   refreshAgents: () => Promise<void>
@@ -207,6 +210,8 @@ export function HubProvider({ children }: { children: ReactNode }) {
   const ports = usePoll<Port[]>('ports', 5000)
   const docker = usePoll<Docker>('docker', 5000)
   const security = usePoll<SecurityAudit>('security', 60000)
+  // Kept up while the tab is hidden too, so a high alert can raise a notification (components/AlertTray.tsx).
+  const securityAlerts = usePoll<SecurityAlerts>('security/alerts', 10000, true)
   // Days are the browser's: the backend sums each UTC hour into the day it falls on here.
   const usage = usePoll<UsageReport>(`usage?tz=${encodeURIComponent(TIME_ZONE)}`, 60000)
   // Agents keep being asked while the tab is hidden, so it can tell you when one needs you (lib/notify.ts).
@@ -258,6 +263,7 @@ export function HubProvider({ children }: { children: ReactNode }) {
       ports: ports.data,
       docker: docker.data,
       security: security.data,
+      securityAlerts: securityAlerts.data,
       usage: usage.data,
       agents: agents.data,
       tasks: tasks.data,
@@ -269,6 +275,7 @@ export function HubProvider({ children }: { children: ReactNode }) {
       refreshProjects: projects.refresh,
       refreshDocker: docker.refresh,
       refreshSecurity: security.refresh,
+      refreshSecurityAlerts: securityAlerts.refresh,
       refreshUsage: usage.refresh,
       refreshSkills: skills.refresh,
       refreshAgents: agents.refresh,
@@ -276,8 +283,8 @@ export function HubProvider({ children }: { children: ReactNode }) {
       refreshPlans: plans.refresh,
     }),
     [
-      system.data, history, projects.data, ports.data, docker.data, security.data, usage.data, agents.data, tasks.data, plans.data, needs, skills.data, alerts, system.error, projects.error,
-      projects.refresh, docker.refresh, security.refresh, usage.refresh, skills.refresh, agents.refresh, tasks.refresh, plans.refresh,
+      system.data, history, projects.data, ports.data, docker.data, security.data, securityAlerts.data, usage.data, agents.data, tasks.data, plans.data, needs, skills.data, alerts, system.error, projects.error,
+      projects.refresh, docker.refresh, security.refresh, securityAlerts.refresh, usage.refresh, skills.refresh, agents.refresh, tasks.refresh, plans.refresh,
     ],
   )
   return <HubContext.Provider value={value}>{children}</HubContext.Provider>

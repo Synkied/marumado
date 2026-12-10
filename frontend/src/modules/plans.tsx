@@ -588,28 +588,23 @@ function Strip({ plan, here }: { plan: Plan; here?: number }) {
 }
 
 /** On a step's own page: its plan, with the plan's strip and this step ringed in it, its row, and what runs beside it. */
-export function PlanPlace({ task }: { task: Task }) {
+/** Where a task sits in its plan, as one fact of the task's head: the plan's strip with this step ringed, its name and
+    the step. The whole of it opens the plan. */
+export function PlanFact({ task }: { task: Task }) {
   const res = usePoll<Plan>(task.plan != null ? `plans/${task.plan}` : null, 5000)
   const plan = res.data
   const rows = plan ? layoutOf(plan) : []
   const r = rows.findIndex((row) => row.some((t) => t.id === task.id))
   const beside = r >= 0 ? rows[r].filter((t) => t.id !== task.id) : []
-  const words = [
-    plan ? `${STATE_WORDS[planState(plan)]} plan` : 'A step of a plan',
-    r >= 0 ? `step ${r + 1} of ${rows.length}` : '',
+  const detail = [
+    plan ? `${STATE_WORDS[planState(plan)]} plan` : '',
     beside.length === 1 ? `at the same time as “${beside[0].title}”` : beside.length ? `at the same time as ${beside.length} others` : '',
-    task.state === 'queued' ? 'starts by itself when its turn comes' : '',
-    task.ask && !task.go ? 'asks you before it starts' : '',
-  ]
+  ].filter(Boolean)
   return (
-    <a className="tplan mod-tasks" href={`#/m/tasks/plan/${task.plan}`}>
+    <a className="tfact tfact--plan mod-tasks" href={`#/m/tasks/plan/${task.plan}`} title={detail.join(', ')}>
       {plan && <Strip plan={plan} here={task.id} />}
-      <span className="tplan__text">
-        <span className="tplan__name">{plan?.title ?? 'Its plan'}</span>
-        <span className="tplan__meta">{words.filter(Boolean).join(' · ')}</span>
-      </span>
-      <span className="tplan__open">
-        Open the plan <Icon name="arrow" size={16} />
+      <span>
+        {r >= 0 ? `Step ${r + 1} of ${rows.length}` : 'A step'} in <span className="tfact__strong">{plan?.title ?? 'its plan'}</span>
       </span>
     </a>
   )

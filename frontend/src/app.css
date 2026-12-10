@@ -4332,28 +4332,9 @@ details[open] > summary.rstep__line .rstep__title {
   flex-wrap: nowrap;
 }
 
-.task__bar--bottom {
-  display: none;
-}
-
-/* On a phone the title gets the width; Save and Delete stay within reach in a bar along the bottom. */
 @media (max-width: 860px) {
   .board {
     grid-template-columns: repeat(5, minmax(78vw, 1fr));
-  }
-  .task__head .task__bar {
-    display: none;
-  }
-  .task__bar--bottom {
-    display: flex;
-    flex-wrap: wrap;
-    position: sticky;
-    bottom: 0;
-    z-index: 5;
-    justify-content: end;
-    padding: var(--sp-5) 0;
-    border-top: 1px solid var(--rule-soft);
-    background: var(--ground);
   }
 }
 
@@ -4362,24 +4343,7 @@ details[open] > summary.rstep__line .rstep__title {
   justify-self: start;
 }
 
-/* The Task tab: what the task is (its prompt, then title and project side by side), and beside it, who takes it. */
-.tdetail {
-  container-type: inline-size;
-  min-width: 0;
-}
-
-.tdetail__grid {
-  display: grid;
-  gap: var(--sp-14);
-  align-items: start;
-}
-
-.tdetail__brief {
-  display: grid;
-  gap: var(--sp-10);
-  min-width: 0;
-}
-
+/* A task's fields when edited: title and project side by side under the prompt; the agent pick's sentence. */
 .tdetail__pair {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
@@ -4396,24 +4360,6 @@ details[open] > summary.rstep__line .rstep__title {
   color: var(--ink);
 }
 
-.tdetail__side {
-  display: grid;
-  gap: var(--sp-10);
-  min-width: 0;
-}
-
-.tdetail__side > .sheet__section:first-child > h3 {
-  margin-top: 0;
-}
-
-.tdetail__side .facts {
-  gap: var(--sp-4) var(--sp-9);
-}
-
-.tdetail__side .facts dd {
-  font-size: var(--text-lg);
-}
-
 .tdetail__sentence {
   font-size: var(--text-lg);
   line-height: 1.6;
@@ -4425,24 +4371,6 @@ details[open] > summary.rstep__line .rstep__title {
   color: var(--ink-2);
   max-width: 60ch;
   overflow-wrap: anywhere;
-}
-
-.tdetail__actions {
-  justify-content: start;
-}
-
-/* Wide enough: the brief takes the room, the agent a column of its own along a hairline, staying in view while the
-   prompt scrolls. */
-@container (min-width: 820px) {
-  .tdetail__grid {
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 360px);
-  }
-  .tdetail__side {
-    position: sticky;
-    top: var(--sp-8);
-    padding-left: var(--sp-14);
-    border-left: 1px solid var(--rule-soft);
-  }
 }
 
 /* Dragging a card between columns. */
@@ -4583,11 +4511,6 @@ details[open] > summary.rstep__line .rstep__title {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.task__watch {
-  flex: none;
-  margin-left: auto;
 }
 
 .task__titleline > .task__title + .task__bar {

@@ -416,3 +416,26 @@ class Reminder(models.Model):
 
     def __str__(self):
         return self.text
+
+
+class SecurityAlert(models.Model):
+    """Something the security watch saw happen (core/watch.py): a suspect process, a port that opened, a login, a
+    file that changed. One row per `key`, so seeing the same thing again only moves `last_at` (and `count`)."""
+
+    key = models.CharField(max_length=200, unique=True)
+    kind = models.CharField(max_length=12)  # process, port, connection, login, change
+    severity = models.CharField(max_length=8)  # high, medium, low
+    title = models.CharField(max_length=300)
+    detail = models.TextField(blank=True, default='')
+    command = models.TextField(blank=True, default='')
+    count = models.PositiveIntegerField(default=1)
+    first_at = models.DateTimeField()
+    last_at = models.DateTimeField()
+    read_at = models.DateTimeField(null=True, blank=True)
+    dismissed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-last_at']
+
+    def __str__(self):
+        return self.title

@@ -14,7 +14,7 @@ import re
 import httpx
 import psutil
 
-from . import auth, checks, daily, discovery, drops, files, herdr, land, machines, monitor, opener, overview, places, plans, pulse, recap, reminders, rhythm, security, tasks, transcripts, weather
+from . import auth, checks, daily, discovery, drops, files, herdr, land, machines, monitor, opener, overview, places, plans, pulse, recap, reminders, rhythm, security, tasks, transcripts, watch, weather
 from .models import AgentSource, Machine, Pin, Plan, Project, Reminder, RhythmEdit, ScanRoot, Skill, Task, UptimeCheck
 from .serializers import AgentSourceSerializer, MachineSerializer, PlanSerializer, ProjectSerializer, SkillSerializer, TaskEventSerializer, TaskSerializer, UptimeCheckSerializer
 
@@ -751,6 +751,21 @@ def usage_view(request):
     `?machines=0`: only this machine's own sources."""
     q = request.query_params
     return Response(daily.report(include_machines=q.get('machines') != '0', tz=q.get('tz', ''), fresh=q.get('fresh') == '1'))
+
+
+@api_view(['GET', 'POST'])
+def security_alerts(request):
+    """What the security watch saw happen (core/watch.py), newest first. POST {action: read|dismiss, ids?}: mark
+    those alerts, or every open one without ids. `?all=1` lists the dismissed ones too."""
+    if request.method == 'POST':
+        ids = request.data.get('ids')
+        if ids is not None and (not isinstance(ids, list) or not all(isinstance(i, int) for i in ids)):
+            return Response({'detail': 'ids must be a list of numbers'}, status=400)
+        try:
+            watch.mark(str(request.data.get('action') or ''), ids)
+        except ValueError as exc:
+            return Response({'detail': str(exc)}, status=400)
+    return Response(watch.listing(include_dismissed=request.query_params.get('all') == '1'))
 
 
 @api_view(['POST', 'DELETE'])

@@ -1,0 +1,389 @@
+/* ---------- a task's page: its head, its next move, then its brief, activity and changes as tabs ---------- */
+
+.tpage {
+  gap: var(--sp-9);
+}
+
+/* The head: the state as a light and words, the title whole (it wraps), then where the task stands, one fact each. */
+.sheet__head.thead {
+  flex-wrap: nowrap;
+  align-items: start;
+  gap: var(--sp-6);
+}
+
+.sheet__head.thead > .thead__main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: var(--sp-5);
+}
+
+.thead > .agent-more {
+  margin-top: calc(var(--sp-2) * -1);
+}
+
+.thead__state {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--ink);
+}
+
+.thead__state > .row__lamp,
+.thead__state > .kcol__lamp {
+  flex: none;
+  margin: 0;
+}
+
+.thead__lamp--queued {
+  border-style: dashed;
+}
+
+/* The ⋯: a round key, quiet but findable at the head's corner. */
+.thead > .agent-more > .tool {
+  color: var(--ink-2);
+}
+
+.thead__word {
+  font-weight: var(--weight-strong);
+}
+
+.thead__when {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.thead__state.signal-text .thead__when {
+  color: inherit;
+}
+
+.sheet__head .sheet__title.thead__title {
+  max-width: 34em;
+  font-size: min(var(--text-display-sm), 9cqi);
+  line-height: 1.12;
+  letter-spacing: var(--track-title);
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+
+.thead__facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3) var(--sp-9);
+  font-size: var(--text-md);
+  color: var(--ink-2);
+}
+
+.tfact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-3);
+  min-width: 0;
+  color: var(--ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+.tfact > svg {
+  flex: none;
+  color: var(--ink-3);
+}
+
+a.tfact:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--rule);
+  text-underline-offset: 0.2em;
+}
+
+a.tfact:hover > svg {
+  color: var(--ink-2);
+}
+
+.tfact__quiet,
+.tfact.tfact__quiet {
+  color: var(--ink-2);
+}
+
+.tfact__strong {
+  font-weight: var(--weight-strong);
+}
+
+.tfact--plan .pstrip {
+  flex: none;
+}
+
+.agent-mark.tfact__pet {
+  padding: var(--sp-1);
+}
+
+.usage.tfact__usage {
+  font-size: inherit;
+  color: var(--ink-2);
+}
+
+/* ---------- the next move: a well under the head, how the task stands in words, the one key for it ---------- */
+
+.tnext {
+  display: grid;
+  gap: var(--sp-6);
+  padding: var(--sp-6) var(--sp-6) var(--sp-6) var(--sp-9);
+  border-radius: var(--radius-lg);
+  background: var(--well);
+  box-shadow: var(--shadow-well);
+}
+
+/* Needs you: an orange ring on a faint orange wash, as a reading tile that needs you. */
+.tnext--needs.tnext {
+  background: color-mix(in oklab, var(--signal) 7%, var(--well));
+  box-shadow: var(--shadow-well), inset 0 0 0 1.5px var(--signal);
+}
+
+.tnext__line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-5) var(--sp-9);
+}
+
+.tnext__say {
+  flex: 1 1 32ch;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--text-lg);
+  line-height: 1.45;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.tnext--needs .tnext__say {
+  color: var(--signal-text);
+}
+
+.tnext__say code {
+  font-family: var(--f-mono);
+  font-size: 0.92em;
+}
+
+.tnext__doing {
+  color: var(--ink-2);
+}
+
+.tnext__actions,
+.tnext-dock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.tnext__actions {
+  flex: none;
+  max-width: 100%;
+}
+
+.btn.tnext__btn {
+  min-height: var(--control);
+  padding: 0 var(--sp-8);
+  color: var(--ink);
+}
+
+.tnext__btn > svg {
+  flex: none;
+  color: var(--ink-3);
+}
+
+.tnext__btn:hover:not(:disabled) > svg {
+  color: inherit;
+}
+
+/* The one key: filled graphite, so it reads before the rest; orange when what it answers needs you. */
+.btn.tnext__main {
+  border-color: var(--solid);
+  background: var(--solid);
+  color: var(--on-solid);
+}
+
+.btn.tnext__main > svg {
+  color: inherit;
+}
+
+.btn.tnext__main:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--solid) 88%, var(--ground));
+}
+
+.tnext--needs .btn.tnext__main,
+.tnext--needs .btn.tnext__main:hover:not(:disabled) {
+  border-color: var(--signal);
+  background: var(--signal);
+  color: var(--on-signal);
+}
+
+.tnext--needs .btn.tnext__main:hover:not(:disabled) {
+  background: color-mix(in oklab, var(--signal) 85%, var(--ink));
+}
+
+/* What the key acts on: who takes it, the agent's question, what to change. Under a hairline, inside the well. */
+.tnext__panel {
+  display: grid;
+  gap: var(--sp-5);
+  min-width: 0;
+  padding-top: var(--sp-6);
+  border-top: 1px solid var(--rule-soft);
+}
+
+.tnext__panel > .seg {
+  justify-self: start;
+}
+
+.field--check.tnext__option {
+  justify-self: start;
+  gap: var(--sp-4);
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-body);
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+
+.tnext__compose {
+  display: grid;
+  gap: var(--sp-5);
+}
+
+.tnext__compose-keys,
+.tbrief__keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-3) var(--sp-5);
+}
+
+.tnext__said,
+.tnext__error {
+  margin: 0;
+  font-size: var(--text-md);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.tnext__said {
+  color: var(--ink-2);
+}
+
+/* ---------- tabs: plain words on their own rule, the open one underlined in ink ---------- */
+
+.seg--tabs.ttabs {
+  display: flex;
+  justify-self: stretch;
+  margin-top: 0;
+  border-bottom: 1px solid var(--rule-soft);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.ttabs .seg__btn {
+  flex: none;
+  gap: var(--sp-3);
+}
+
+.ttabs__count {
+  font-family: var(--f-mono);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-2);
+}
+
+/* ---------- Brief: the prompt read as text, edited on demand ---------- */
+
+.tbrief {
+  display: grid;
+  gap: var(--sp-6);
+  min-width: 0;
+}
+
+.tbrief--editing {
+  gap: var(--sp-10);
+}
+
+.tbrief__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-6);
+  max-width: 72ch;
+}
+
+.tbrief__head > h3 {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--track-caps-wide);
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+
+.btn.tbrief__edit {
+  min-height: var(--control-sm);
+  padding: 0 var(--sp-6);
+}
+
+.tbrief__prompt {
+  max-width: 72ch;
+  padding: var(--sp-8) var(--sp-9);
+  border-radius: var(--radius-lg);
+  background: var(--well);
+  box-shadow: var(--shadow-well);
+  font-size: var(--text-lg);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Activity: the agent's states as a bar, its recording, then everything that happened ---------- */
+
+.tactivity {
+  display: grid;
+  gap: var(--sp-6);
+  min-width: 0;
+}
+
+.tactivity > .sheet__section:first-child > h3 {
+  margin-top: 0;
+}
+
+/* ---------- phones: the next move's keys at the foot of the page, under the thumb ---------- */
+
+.tnext-dock {
+  display: none;
+}
+
+@media (max-width: 860px) {
+  .tnext__line > .tnext__actions {
+    display: none;
+  }
+  .tnext-dock {
+    display: flex;
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    justify-content: end;
+    padding: var(--sp-5) 0 max(var(--sp-5), env(safe-area-inset-bottom));
+    border-top: 1px solid var(--rule-soft);
+    background: var(--ground-raised);
+  }
+  .btn.tnext__btn {
+    min-height: var(--touch);
+  }
+  .tnext {
+    padding: var(--sp-6) var(--sp-7);
+  }
+  /* How full its context is matters at the desk; on a phone, the tokens and their cost are enough. */
+  .tfact__usage > span:nth-child(3) {
+    display: none;
+  }
+}

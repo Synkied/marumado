@@ -600,6 +600,31 @@ export type SecurityFinding = {
 
 export type SecurityAudit = { checked_at: number; findings: SecurityFinding[]; unknown: string[] }
 
+/** Something the security watch saw happen on a machine (backend core/watch.py): one row per event, updated when it
+    happens again. Times are Unix seconds. */
+export type SecurityAlert = {
+  id: number
+  kind: 'process' | 'port' | 'connection' | 'login' | 'change'
+  severity: 'high' | 'medium' | 'low'
+  title: string
+  detail: string
+  /** a command to look into it, to run on that machine yourself; '' when there is none */
+  command: string
+  count: number
+  first_at: number
+  last_at: number
+  read: boolean
+  dismissed: boolean
+}
+
+export type SecurityAlerts = {
+  alerts: SecurityAlert[]
+  /** the watch has run at least once since the backend started */
+  watching: boolean
+  /** SSH logins can be read (auth.log or the journal) */
+  can_read_logins: boolean
+}
+
 /** What was done on a project over some days, written by Claude (core/recap.py): `text` is bullets ("- …"), empty
     when there was nothing to go on; `counts` is what it was written from; `at` in epoch seconds. */
 export type UsageRecap = {

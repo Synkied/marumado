@@ -1,22 +1,27 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ConfirmButton } from '../components/ConfirmButton'
+import { Critter } from '../components/Critter'
 import { Icon } from '../components/Icon'
-import { agentHref, agentKey, parseAgentRef, sourceLabel } from '../lib/agents'
+import { MoreMenu } from '../components/MoreMenu'
+import { agentHref, agentKey, parseAgentRef, sourceLabel, sourceOf } from '../lib/agents'
 import { api } from '../lib/api'
 import { ago } from '../lib/format'
 import { useHub } from '../lib/hub'
 import { go } from '../lib/route'
 import { Secret } from '../lib/streaming'
 import { toast } from '../lib/toast'
-import type { Plan, Project, Task, TaskDetail, TaskEvent, TaskState } from '../lib/types'
+import { whenLabel } from '../lib/reminders'
+import type { Plan, Project, Task, TaskDetail, TaskEvent, TaskState, TaskWork } from '../lib/types'
 import { folderIn, machineOfSource, startPlaces } from '../lib/work'
 import { usePoll } from '../lib/usePoll'
 import { SheetHead } from './sheetHead'
-import { NewPlan, PlanPage, PlanPlace, PlansList } from './plans'
+import { Question } from './agentInbox'
+import { GoButton, NewPlan, PlanFact, PlanPage, PlansList } from './plans'
 import { TraceView, type Wait } from './trace'
 import { TaskWorkView } from './taskWork'
 import { UsageLine } from '../components/UsageLine'
+import './taskPage.css'
 
 const STATE_LABEL: Record<TaskState, string> = {
   todo: 'TO DO',
@@ -448,7 +453,7 @@ export function TasksSheet({ sub }: { sub?: string }) {
   if (sub && sub !== 'plans') {
     const [id, view] = sub.split('/')
     if (id === 'plan') return view === 'new' ? <NewPlan /> : <PlanPage id={view} key={view} />
-    return <TaskPage id={id} assign={view === 'assign'} />
+    return <TaskPage id={id} view={view} />
   }
   if (!tasks) return <div className="sheet__empty">Loading tasks…</div>
 
@@ -673,7 +678,55 @@ function ArchivedSheet() {
   )
 }
 
-function TaskPage({ id, assign }: { id: string; assign?: boolean }) {
+type Tab = 'brief' | 'activity' | 'changes'
+const TABS: Tab[] = ['brief', 'activity', 'changes']
+
+/** A task's state, as its head says it: sentence case, read after the light. */
+const STATE_WORDS: Record<TaskState, string> = {
+  todo: 'To do',
+  queued: 'Queued',
+  starting: 'Starting',
+  working: 'Working',
+  blocked: 'Needs you',
+  review: 'To review',
+  done: 'Done',
+  failed: 'Failed',
+}
+
+/** How long it has been in its state, in a few words after the state's name. */
+function stateWhen(t: Task): string {
+  switch (t.state) {
+    case 'todo':
+      return `added ${ago(t.created_at)}`
+    case 'queued':
+      return t.start_at && Date.parse(t.start_at) > Date.now() ? `not before ${whenLabel(t.start_at)}` : 'waits its turn'
+    case 'starting':
+      return 'handing over'
+    case 'working':
+      return `${span(since(t.started_at))} in`
+    case 'blocked':
+      return `since ${ago(t.updated_at)}`
+    case 'review':
+      return `finished ${ago(t.finished_at ?? t.updated_at)}`
+    case 'done':
+    case 'failed':
+      return ago(t.finished_at ?? t.updated_at)
+  }
+}
+
+const mod = (e: { metaKey: boolean; ctrlKey: boolean }) => e.metaKey || e.ctrlKey
+
+/** The head's light, as the board's column it sits in: an outline to do (dashed queued), green at work, a slate ring to
+    review, solid slate done; orange, with its halo, when it needs you. */
+function headLamp(s: TaskState, needs: boolean): string {
+  if (needs) return 'row__lamp row__lamp--fault'
+  if (s === 'starting' || s === 'working') return 'kcol__lamp kcol__lamp--working'
+  if (s === 'review') return 'kcol__lamp kcol__lamp--review'
+  if (s === 'done') return 'kcol__lamp kcol__lamp--done'
+  return s === 'queued' ? 'kcol__lamp thead__lamp--queued' : 'kcol__lamp'
+}
+
+function TaskPage({ id, view }: { id: string; view?: string }) {
   const res = usePoll<TaskDetail>(`tasks/${encodeURIComponent(id)}`, 3000)
   const back = (
     <a className="side__back" href="#/m/tasks">
@@ -688,38 +741,83 @@ function TaskPage({ id, assign }: { id: string; assign?: boolean }) {
       </div>
     )
   if (!res.data) return <div className="sheet__empty">Loading…</div>
-  return <TaskDetailView task={res.data} refresh={res.refresh} back={back} assign={assign} key={res.data.id} />
+  return <TaskDetailView task={res.data} refresh={res.refresh} back={back} view={view} key={res.data.id} />
 }
 
-function TaskDetailView({ task, refresh, back, assign }: { task: TaskDetail; refresh: () => void; back: ReactNode; assign?: boolean }) {
-  const { refreshTasks } = useHub()
+/** A task's page: its head (state, title, where it stands), the next move (what its state asks of you, with the one
+    key for it), then its brief, what its agent did and what it changed, as tabs in the address. */
+function TaskDetailView({ task, refresh, back, view }: { task: TaskDetail; refresh: () => void; back: ReactNode; view?: string }) {
+  const { agents, projects, refreshTasks, refreshAgents } = useHub()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  // A task to review opens on its work; any other on the task itself.
-  const [tab, setTab] = useState<'task' | 'trace' | 'work' | 'activity'>(task.state === 'review' && !task.landed && !assign ? 'work' : 'task')
+  const [said, setSaid] = useState('')
+  const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<Draft>({ title: task.title, prompt: task.prompt, project: task.project })
+  const [sending, setSending] = useState(false)
+  const [note, setNote] = useState('')
+  const [cleanUp, setCleanUp] = useState(true)
   const dirty = draft.title !== task.title || draft.prompt !== task.prompt || draft.project !== task.project
+  const writable = !!(draft.title.trim() || draft.prompt.trim())
 
-  const run = async (work: () => Promise<unknown>, failed: string) => {
+  const hasWork = !!task.started_at && task.project != null
+  const work = usePoll<TaskWork>(hasWork ? `tasks/${task.id}/work` : null, 10_000)
+  const w = work.data
+  const project = (projects ?? []).find((p) => p.id === task.project)
+  const pick = useAgentPick(project)
+  const control = (agents?.terminal ?? 'control') === 'control'
+  const live = agents?.agents.find((a) => a.pane_id === task.pane_id && sourceOf(a) === task.agent_source)
+  const asking = !!agents?.agents.some((a) => a.queued?.some((q) => q.id === task.id && q.asking))
+
+  // The tab is in the address (#/m/tasks/<id>/<tab>); without one, the task's state picks it, and follows it.
+  const fallback: Tab = (task.state === 'review' || task.state === 'done') && hasWork ? 'changes' : task.started_at ? 'activity' : 'brief'
+  const tab: Tab = view === 'assign' ? 'brief' : TABS.includes(view as Tab) && (view !== 'changes' || hasWork) ? (view as Tab) : fallback
+  const activity = task.events.filter((e) => e.kind !== 'created').length
+  const fileCount = w && !w.reason ? (w.file_count ?? w.files.length) : 0
+
+  /** Runs one of the task's moves: its error (or what the server said) goes under the next-move bar. */
+  const run = async (work_: () => Promise<{ said?: string } | unknown>, failed: string): Promise<boolean> => {
     setBusy(true)
     setError('')
+    setSaid('')
     try {
-      await work()
+      const done = await work_()
+      if (done && typeof done === 'object' && 'said' in done && typeof done.said === 'string') setSaid(done.said)
       refresh()
       refreshTasks()
+      if (hasWork) void work.refresh()
+      return true
     } catch (err) {
       setError(err instanceof Error ? err.message : failed)
+      return false
     } finally {
       setBusy(false)
     }
   }
-  const act = (path: string) => run(() => api(`tasks/${task.id}/${path}`, { method: 'POST' }), "Couldn't do that.")
-  const save = () =>
+  const act = (path: string, failed = "Couldn't do that.", json: object = {}) =>
+    run(() => api<{ said?: string }>(`tasks/${task.id}/${path}`, { method: 'POST', json }), failed)
+
+  const saveDraft = async () => {
+    // A title left empty comes back made from the prompt.
+    const saved = await api<Task>(`tasks/${task.id}`, { method: 'PATCH', json: draft })
+    setDraft({ title: saved.title, prompt: saved.prompt, project: saved.project })
+  }
+  const save = async () => {
+    if (!dirty || !writable) return setEditing(false)
+    if (await run(saveDraft, "Couldn't save.")) setEditing(false)
+  }
+  const cancelEdit = () => {
+    setDraft({ title: task.title, prompt: task.prompt, project: task.project })
+    setEditing(false)
+  }
+  // Handing over saves what was being written first: the agent is given the task as saved.
+  const assign = () =>
     run(async () => {
-      // A title left empty comes back made from the prompt.
-      const saved = await api<Task>(`tasks/${task.id}`, { method: 'PATCH', json: draft })
-      setDraft({ title: saved.title, prompt: saved.prompt, project: saved.project })
-    }, "Couldn't save.")
+      if (dirty && writable) await saveDraft()
+      await api(`tasks/${task.id}/assign`, { method: 'POST', json: pick.body() })
+      setEditing(false)
+      refreshAgents()
+      go(`#/m/tasks/${task.id}`)
+    }, "Couldn't hand it over.")
   const archive = () =>
     run(async () => {
       await api(`tasks/${task.id}/archive`, { method: 'POST' })
@@ -741,209 +839,445 @@ function TaskDetailView({ task, refresh, back, assign }: { task: TaskDetail; ref
       setError(err instanceof Error ? err.message : "Couldn't delete it.")
     }
   }
+  const sendBack = async () => {
+    if (!note.trim()) return
+    if (await act('feedback', "Couldn't send it.", { text: note })) {
+      setNote('')
+      setSending(false)
+    }
+  }
+
+  const who = agentLabel(task)
   const unassigned = task.state === 'todo' || task.state === 'queued' || task.state === 'failed'
-  const activity = task.events.filter((e) => e.kind !== 'created').length
-  // Top right of the task on a wide screen; a bar along the bottom on a phone. Its state's moves first, on every tab.
-  const bar = (where: string) => (
-    <div className={`sheet__actions ${where}`}>
-      {!unassigned && task.state !== 'done' && (
-        <button className="btn" type="button" disabled={busy} onClick={() => act('done')}>
-          Mark done
-        </button>
-      )}
-      {!unassigned &&
-        (task.state === 'done' ? (
-          <button className="btn btn--quiet" type="button" disabled={busy} onClick={() => act('reopen')}>
-            Reopen
-          </button>
-        ) : (
-          <ConfirmButton confirmLabel="Stop following it" onConfirm={() => act('reopen')} disabled={busy}>
-            Back to to do
-          </ConfirmButton>
-        ))}
-      <button className="btn" type="button" disabled={busy || !dirty || !(draft.title.trim() || draft.prompt.trim())} onClick={save}>
-        {busy && dirty ? 'Saving' : dirty ? 'Save changes' : 'Saved'}
+  const branch = !!task.worktree || w?.kind === 'branch'
+  // A branch still to land: merging it (or a pull request) is what finishes the task.
+  const toLand = task.state === 'review' && branch && !task.landed && (w ? w.kind === 'branch' && w.exists : true)
+  const into = w?.into || 'the project'
+  const reason = task.state === 'failed' ? [...task.events].reverse().find((e) => e.kind === 'error')?.text : undefined
+  const needs = task.state === 'blocked' || task.state === 'failed' || (task.state === 'queued' && asking)
+
+  const main = 'btn tnext__btn tnext__main'
+  const quiet = 'btn btn--quiet tnext__btn'
+  const watch = task.live && task.pane_id && (
+    <a className={quiet} href={agentHref({ pane_id: task.pane_id, source: task.agent_source })}>
+      <Icon name="terminal" size={16} /> Watch live
+    </a>
+  )
+  const sendBackKey = task.live && control && (
+    <button type="button" className={quiet} aria-expanded={sending} onClick={() => setSending(!sending)} disabled={busy}>
+      Send back…
+    </button>
+  )
+
+  // What the task's state asks of you: in words, the one key for it (orange only when it needs you), the next ones
+  // quiet beside it, and what the key acts on (who takes it, the question, what to change) under the line.
+  let say: ReactNode
+  let actions: ReactNode = null
+  let panel: ReactNode = null
+  if (task.archived_at) {
+    say = <>Archived {ago(task.archived_at)}: off the board and every list.</>
+    actions = (
+      <button type="button" className={main} disabled={busy} onClick={() => act('restore')}>
+        Restore
       </button>
-      {task.state === 'done' && !task.archived_at && (
-        <button className="btn btn--quiet" type="button" disabled={busy} onClick={archive} title="Off the board, kept with its history under Archived">
-          <Icon name="archive" size={16} /> Archive
-        </button>
-      )}
-      <ConfirmButton onConfirm={remove} confirmLabel={task.live ? 'Delete (the agent keeps running)' : 'Confirm delete'} disabled={busy}>
-        <Icon name="trash" size={16} /> Delete
-      </ConfirmButton>
-    </div>
-  )
-
-  return (
-    <div className="sheet">
-      {back}
-      <header className="sheet__head mod-tasks task__head">
-        <div className="task__heading">
-          <span className={`sheet__index${fault(task.state) ? ' sheet__index--fault' : ''}`}>{STATE_LABEL[task.state]}</span>
-          <div className="task__titleline">
-            <h2 className="sheet__title task__title" title={task.title}>
-              {task.title}
-            </h2>
-            {/* With Save and Delete at the end of the title's line, so the agent's terminal is one click away from every tab. */}
-            {task.live && task.pane_id && (
-              <a className="btn btn--quiet task__watch" href={agentHref({ pane_id: task.pane_id, source: task.agent_source })}>
-                <Icon name="terminal" size={16} /> Watch live
-              </a>
-            )}
-            {bar('task__bar')}
-          </div>
-        </div>
-      </header>
-
-      {task.plan != null && <PlanPlace task={task} />}
-      {task.archived_at && (
-        <p className="notice">
-          Archived {ago(task.archived_at)}: off the board and every list.{' '}
-          <button className="btn btn--quiet" type="button" disabled={busy} onClick={() => act('restore')}>
-            Restore
-          </button>
-        </p>
-      )}
-      {task.state === 'blocked' && (
-        <p className="notice notice--fault">
-          <strong>{agentLabel(task)} is waiting on you.</strong>{' '}
-          {task.prompt_pending ? 'It asks something before it starts (trusting the folder, say). Once you answer, it gets the task.' : 'It stopped on an approval or a question.'}{' '}
-          <a href={agentHref({ pane_id: task.pane_id, source: task.agent_source })}>Answer it in Agents</a>.
-        </p>
-      )}
-      {error && <p className="notice signal-text">{error}</p>}
-
-      <div className="seg seg--mod mod-tasks task__tabs" role="group" aria-label="Show">
-        <button type="button" className="seg__btn" aria-pressed={tab === 'task'} onClick={() => setTab('task')}>
-          Task
-        </button>
-        <button type="button" className="seg__btn" aria-pressed={tab === 'trace'} onClick={() => setTab('trace')}>
-          What it did
-        </button>
-        {task.started_at && task.project != null && (
-          <button type="button" className="seg__btn" aria-pressed={tab === 'work'} onClick={() => setTab('work')}>
-            {task.state === 'review' && !task.landed ? 'Review' : 'Work'}
-          </button>
-        )}
-        <button type="button" className="seg__btn" aria-pressed={tab === 'activity'} onClick={() => setTab('activity')}>
-          History · {activity}
-        </button>
-      </div>
-
-      {tab === 'task' ? (
-        // What the task is, on the left; who takes it, on the right (under it on a narrow sheet).
-        <div className="tdetail">
-          <div className="tdetail__grid">
-            <TaskFields task={task} draft={draft} onChange={setDraft} />
-            <aside className="tdetail__side" aria-label="Agent">
-              {unassigned ? (
-                <AssignForm task={task} dirty={dirty} onAssigned={() => (refresh(), setTab('trace'))} />
-              ) : (
-                <AgentFacts task={task} />
-              )}
-            </aside>
-          </div>
-        </div>
-      ) : tab === 'work' ? (
-        <TaskWorkView task={task} refresh={refresh} />
-      ) : tab === 'trace' ? (
-        task.started_at ? (
-          <TraceView task={task} waits={waits(task)} key={task.started_at} />
-        ) : (
-          <p className="sheet__empty">Nothing yet: no agent has had it. Hand it over from the Task tab.</p>
-        )
+    )
+  } else if (task.state === 'todo' || task.state === 'failed') {
+    say =
+      task.state === 'failed' ? (
+        <>It failed.{reason ? <> {reason}</> : ''} Give it to an agent again, or move it back to To do.</>
       ) : (
+        <>No agent has it yet. Choose who takes it{dirty ? ': your edits are saved first' : ''}.</>
+      )
+    panel = pick.fields
+    actions = (
+      <button type="button" className={main} disabled={busy || !pick.ready || !writable} onClick={assign} autoFocus={view === 'assign'}>
+        <Icon name="agent" size={16} /> {busy ? 'Handing over…' : task.state === 'failed' ? 'Try again' : 'Give it to the agent'}
+      </button>
+    )
+  } else if (task.state === 'queued') {
+    say = asking ? (
+      <>Its turn has come: it waits for your go.</>
+    ) : (
+      <>
+        A step of a plan: it starts by itself when its turn comes
+        {task.start_at && Date.parse(task.start_at) > Date.now() ? `, not before ${whenLabel(task.start_at)}` : ''}
+        {task.ask ? ', once you give the go' : ''}.
+      </>
+    )
+    actions = (
+      <>
+        {asking && <GoButton step={task.id} title={task.title} className={main} onDone={refresh} />}
+        <a className={quiet} href={`#/m/tasks/plan/${task.plan}`}>
+          Open the plan
+        </a>
+      </>
+    )
+  } else if (task.state === 'starting') {
+    say = <>Handing it to {who}…</>
+    actions = watch
+  } else if (task.state === 'working') {
+    say = (
+      <>
+        {who} is working{task.agent_title ? <>: <span className="tnext__doing">{task.agent_title}</span></> : '.'}
+      </>
+    )
+    actions = watch
+  } else if (task.state === 'blocked') {
+    say = task.prompt_pending ? (
+      <>{who} asks something before it starts (trusting the folder, say). Once you answer, it gets the task.</>
+    ) : (
+      <>{who} stopped on an approval or a question. Answer it to let it go on.</>
+    )
+    panel = live ? <Question agent={live} control={control} head={false} onAnswered={() => refresh()} /> : null
+    actions = task.pane_id && (
+      <a className={quiet} href={agentHref({ pane_id: task.pane_id, source: task.agent_source })}>
+        <Icon name="terminal" size={16} /> Open terminal
+      </a>
+    )
+  } else if (task.state === 'review') {
+    if (toLand) {
+      say = (
         <>
-          {!task.started_at && <p className="sheet__empty">Nothing yet: no agent has had it. Hand it over from the Task tab.</p>}
-          {task.started_at && <Timeline task={task} />}
-          <History events={task.events} state={task.state} />
-        </>
-      )}
-      {bar('task__bar task__bar--bottom')}
-    </div>
-  )
-}
-
-function AgentFacts({ task }: { task: TaskDetail }) {
-  const { agents } = useHub()
-  const href = agentHref({ pane_id: task.pane_id, source: task.agent_source })
-  const on = sourceLabel(agents, { source: task.agent_source })
-  return (
-    <section className="sheet__section">
-      <h3>Agent</h3>
-      <dl className="facts">
-        <dt>Given to</dt>
-        <dd>
-          {task.agent_name ? `${task.agent_name} · ` : ''}
-          {task.agent_kind}
-          {on && ` on ${on}`}
-          {task.live && task.pane_id ? (
+          {who} finished {ago(task.finished_at ?? task.updated_at)}.{' '}
+          {w ? (
             <>
-              {' · '}
-              <a href={href}>{task.pane_id}</a>
+              {w.ahead} commit{w.ahead === 1 ? '' : 's'} to go into <code>{into}</code>
+              {w.behind > 0 ? `, which has moved on by ${w.behind}` : ''}.
             </>
           ) : (
-            ' · no longer followed'
+            'Reading its branch…'
           )}
-        </dd>
-        {task.agent_title && task.live && (
-          <>
-            <dt>Doing</dt>
-            <dd>{task.agent_title}</dd>
-          </>
+        </>
+      )
+      actions = (
+        <>
+          <button type="button" className={main} disabled={busy || !control || !w || w.ahead === 0} onClick={() => act('merge', "Couldn't merge it.", { clean_up: cleanUp })}>
+            <Icon name="join" size={16} /> Merge into {into}
+          </button>
+          {sendBackKey}
+          {task.pr_url ? (
+            <a className={quiet} href={task.pr_url} target="_blank" rel="noreferrer">
+              Open its pull request <Icon name="external" size={14} />
+            </a>
+          ) : (
+            <button type="button" className={quiet} disabled={busy || !control || !w || w.ahead === 0} onClick={() => act('pr', "Couldn't open a pull request.")} title="Pushes the branch and opens a pull request with the GitHub CLI, where the agent runs">
+              Open a pull request
+            </button>
+          )}
+        </>
+      )
+      panel = !sending && (
+        <label className="field field--check tnext__option">
+          <input type="checkbox" checked={cleanUp} onChange={(e) => setCleanUp(e.target.checked)} disabled={busy} />
+          Once merged, remove its worktree and branch, and close its agent
+        </label>
+      )
+    } else {
+      say = (
+        <>
+          {who} finished {ago(task.finished_at ?? task.updated_at)}
+          {task.landed === 'merged' ? <>, and its work is merged. Mark it done to close it.</> : <>: check what it changed, then mark it done.</>}
+        </>
+      )
+      actions = (
+        <>
+          <button type="button" className={main} disabled={busy} onClick={() => act('done')}>
+            <Icon name="check" size={16} /> Mark done
+          </button>
+          {sendBackKey}
+        </>
+      )
+    }
+  } else {
+    say = (
+      <>
+        Done {ago(task.finished_at ?? task.updated_at)}
+        {task.landed === 'merged' ? ', its work merged' : task.landed === 'discarded' ? ', its work discarded' : ''}.
+      </>
+    )
+    actions = (
+      <>
+        <button type="button" className={main} disabled={busy} onClick={archive} title="Off the board, kept with its history under Archived">
+          <Icon name="archive" size={16} /> Archive
+        </button>
+        <button type="button" className={quiet} disabled={busy} onClick={() => act('reopen')}>
+          Reopen
+        </button>
+      </>
+    )
+  }
+  if (sending)
+    panel = (
+      <form
+        className="tnext__compose"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void sendBack()
+        }}
+      >
+        <label className="field">
+          What to change
+          <textarea
+            rows={3}
+            value={note}
+            autoFocus
+            onChange={(e) => setNote(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && mod(e)) {
+                e.preventDefault()
+                void sendBack()
+              } else if (e.key === 'Escape') setSending(false)
+            }}
+            placeholder="Rename the endpoint, and add a test for the empty case."
+            disabled={busy}
+            aria-keyshortcuts="Control+Enter Meta+Enter"
+          />
+          <span className="field__hint">
+            {who} works on it again in its own context; then it is to review again{task.plan != null ? ', and checked again' : ''}. ⌘/Ctrl+Enter sends.
+          </span>
+        </label>
+        <div className="tnext__compose-keys">
+          <button className={main} type="submit" disabled={busy || !note.trim()}>
+            Send back
+          </button>
+          <button className={quiet} type="button" onClick={() => setSending(false)}>
+            Cancel
+          </button>
+        </div>
+      </form>
+    )
+
+  const on = sourceLabel(agents, { source: task.agent_source })
+  const agentWords = (
+    <>
+      {task.agent_name || task.agent_kind}
+      {task.agent_name && task.agent_kind && <span className="tfact__quiet"> · {task.agent_kind}</span>}
+      {on && <span className="tfact__quiet"> on {on}</span>}
+      {!task.live && <span className="tfact__quiet"> · no longer followed</span>}
+    </>
+  )
+  const pet = task.pane_id && (
+    <span className="agent-mark tfact__pet">
+      <Critter seed={agentKey({ source: task.agent_source, pane_id: task.pane_id })} status={live?.status ?? (task.agent_state || 'unknown')} size={20} />
+    </span>
+  )
+  // Done-only moves and the ones that end something, kept out of the bar. Each that can't be undone asks twice.
+  const assigned = !unassigned && task.state !== 'done'
+  const more = (
+    <MoreMenu label="More for this task">
+      {assigned && (task.state !== 'review' || toLand) && (
+        <button type="button" className="btn agent-more__item" disabled={busy} onClick={() => act('done')}>
+          <Icon name="check" size={16} /> Mark done{toLand ? ' without merging' : ''}
+        </button>
+      )}
+      {toLand && (
+        <ConfirmButton className="btn agent-more__item agent-more__item--danger" confirmLabel="Delete its branch and worktree" disabled={busy || !control} onConfirm={() => void act('discard', "Couldn't discard it.")}
+          title="Deletes its branch and worktree and closes its agent; the task goes back to To do">
+          <Icon name="trash" size={16} /> Discard its work
+        </ConfirmButton>
+      )}
+      {assigned && (
+        <ConfirmButton className="btn agent-more__item" confirmLabel="Stop following it" disabled={busy} onConfirm={() => void act('reopen')}
+          title="Back to To do: Marumado stops following its agent, which keeps running">
+          <Icon name="back" size={16} /> Back to To do
+        </ConfirmButton>
+      )}
+      {task.state === 'failed' && (
+        <button type="button" className="btn agent-more__item" disabled={busy} onClick={() => act('reopen')}>
+          <Icon name="back" size={16} /> Back to To do
+        </button>
+      )}
+      {task.state === 'failed' && (
+        <button type="button" className="btn agent-more__item" disabled={busy} onClick={() => act('done')}>
+          <Icon name="check" size={16} /> Mark done
+        </button>
+      )}
+      <ConfirmButton className="btn agent-more__item agent-more__item--danger" onConfirm={remove} confirmLabel={task.live ? 'Delete (its agent keeps running)' : 'Delete it'} disabled={busy}>
+        <Icon name="trash" size={16} /> Delete the task
+      </ConfirmButton>
+    </MoreMenu>
+  )
+
+  return (
+    <div className="sheet tpage">
+      {back}
+      <header className="sheet__head mod-tasks thead">
+        <div className="thead__main">
+          <p className={`thead__state${needs ? ' signal-text' : ''}`}>
+            <span className={headLamp(task.state, needs)} aria-hidden="true" />
+            <span className="thead__word">{STATE_WORDS[task.state]}</span>
+            <span className="thead__when">{stateWhen(task)}</span>
+          </p>
+          <h2 className="sheet__title thead__title">{task.title}</h2>
+          <div className="thead__facts">
+            {task.project != null ? (
+              <a className="tfact" href={`#/m/projects/${task.project}`}>
+                <Icon name="folder" size={16} /> {task.project_name || 'Its project'}
+              </a>
+            ) : (
+              <span className="tfact tfact__quiet">
+                <Icon name="folder" size={16} /> No project
+              </span>
+            )}
+            {task.plan != null && <PlanFact task={task} />}
+            {task.agent_kind &&
+              (task.live && task.pane_id ? (
+                <a className="tfact" href={agentHref({ pane_id: task.pane_id, source: task.agent_source })}>
+                  {pet}
+                  <span>{agentWords}</span>
+                </a>
+              ) : (
+                <span className="tfact">
+                  {pet}
+                  <span>{agentWords}</span>
+                </span>
+              ))}
+            {task.usage && task.usage.calls > 0 && <UsageLine usage={task.usage} context={task.live} className="tfact tfact__usage" />}
+            {task.pr_url && (
+              <a className="tfact" href={task.pr_url} target="_blank" rel="noreferrer">
+                <Icon name="branch" size={16} /> Pull request
+              </a>
+            )}
+          </div>
+        </div>
+        {more}
+      </header>
+
+      <section className={`tnext${needs ? ' tnext--needs' : ''}`} aria-label="What to do next">
+        <div className="tnext__line">
+          <p className="tnext__say" role="status">
+            {say}
+          </p>
+          {actions && <div className="tnext__actions">{actions}</div>}
+        </div>
+        {panel && <div className="tnext__panel">{panel}</div>}
+        {said && (
+          <p className="tnext__said" role="status">
+            {said}
+          </p>
         )}
-        {task.started_at && (
-          <>
-            <dt>Started</dt>
-            <dd>{ago(task.started_at)}</dd>
-          </>
+        {error && (
+          <p className="tnext__error signal-text" role="alert">
+            {error}
+          </p>
         )}
-        {task.usage && task.usage.calls > 0 && (
-          <>
-            <dt>Used</dt>
-            <dd>
-              <UsageLine usage={task.usage} context={task.live} />
-            </dd>
-          </>
-        )}
-        {(task.landed || task.pr_url) && (
-          <>
-            <dt>Its work</dt>
-            <dd>
-              {task.landed === 'merged' ? 'merged' : task.landed === 'discarded' ? 'discarded' : ''}
-              {task.pr_url && (
-                <>
-                  {task.landed ? ' · ' : ''}
-                  <a href={task.pr_url} target="_blank" rel="noreferrer">
-                    pull request
-                  </a>
-                </>
-              )}
-            </dd>
-          </>
-        )}
-      </dl>
-    </section>
+      </section>
+
+      <nav className="seg seg--tabs mod-tasks ttabs" aria-label="This task">
+        {TABS.filter((t) => t !== 'changes' || hasWork).map((t) => (
+          <a key={t} className="seg__btn" href={`#/m/tasks/${task.id}/${t}`} aria-current={tab === t ? 'page' : undefined}>
+            {t === 'brief' ? 'Brief' : t === 'activity' ? 'Activity' : 'Changes'}
+            {t === 'activity' && activity > 0 && <span className="ttabs__count">{activity}</span>}
+            {t === 'changes' && fileCount > 0 && <span className="ttabs__count">{fileCount}</span>}
+          </a>
+        ))}
+      </nav>
+
+      {tab === 'brief' ? (
+        <TaskBrief
+          task={task}
+          draft={draft}
+          onChange={setDraft}
+          editing={editing}
+          onEdit={() => setEditing(true)}
+          onSave={save}
+          onCancel={cancelEdit}
+          busy={busy}
+          canSave={dirty && writable}
+        />
+      ) : tab === 'changes' ? (
+        <TaskWorkView task={task} work={work} busy={busy} onCheck={() => void act('check', "Couldn't run it.")} />
+      ) : (
+        <div className="tactivity">
+          {task.started_at ? (
+            <>
+              <Timeline task={task} />
+              <TraceView task={task} waits={waits(task)} key={task.started_at} />
+            </>
+          ) : (
+            <p className="sheet__lede">No agent has had it yet: what it does shows here once one does.</p>
+          )}
+          <History events={task.events} state={task.state} />
+        </div>
+      )}
+
+      {/* On a phone, the next move's keys stay under the thumb at the foot of the page. */}
+      {actions && (
+        <div className={`tnext-dock${needs ? ' tnext--needs' : ''}`}>
+          {actions}
+        </div>
+      )}
+    </div>
   )
 }
 
 type Draft = { title: string; prompt: string; project: number | null }
 
-/** The task's own fields: the prompt, then its title and project side by side. Saved with the button at the top. */
-function TaskFields({ task, draft, onChange }: { task: TaskDetail; draft: Draft; onChange: (d: Draft) => void }) {
+/** What the agent is told: read as text, edited on demand (⌘/Ctrl+S saves, Escape cancels). */
+function TaskBrief({
+  task,
+  draft,
+  onChange,
+  editing,
+  onEdit,
+  onSave,
+  onCancel,
+  busy,
+  canSave,
+}: {
+  task: TaskDetail
+  draft: Draft
+  onChange: (d: Draft) => void
+  editing: boolean
+  onEdit: () => void
+  onSave: () => void
+  onCancel: () => void
+  busy: boolean
+  canSave: boolean
+}) {
+  if (!editing)
+    return (
+      <section className="tbrief" aria-labelledby="tbrief-title">
+        <div className="tbrief__head">
+          <h3 id="tbrief-title">What the agent is told</h3>
+          <button type="button" className="btn btn--quiet tbrief__edit" onClick={onEdit}>
+            <Icon name="edit" size={16} /> Edit
+          </button>
+        </div>
+        {task.prompt.trim() ? (
+          <div className="tbrief__prompt">{task.prompt}</div>
+        ) : (
+          <p className="sheet__lede">No prompt: the agent is given the title, “{task.title}”.</p>
+        )}
+        {task.live && <p className="tdetail__note">Its agent already has it: edits here change your list, not what it was told.</p>}
+      </section>
+    )
   return (
-    <section className="tdetail__brief" aria-label="The task">
+    <form
+      className="tbrief tbrief--editing"
+      aria-label="Edit the task"
+      onSubmit={(e) => {
+        e.preventDefault()
+        onSave()
+      }}
+      onKeyDown={(e) => {
+        if ((e.key === 's' || e.key === 'Enter') && mod(e)) {
+          e.preventDefault()
+          onSave()
+        } else if (e.key === 'Escape') onCancel()
+      }}
+    >
       <label className="field">
         Prompt
         <textarea
           rows={Math.min(20, Math.max(6, draft.prompt.split('\n').length + 1))}
           value={draft.prompt}
+          autoFocus
           onChange={(e) => onChange({ ...draft, prompt: e.target.value })}
           placeholder={`What the agent is told. Empty, it gets the title: “${task.title}”.`}
         />
         <span className="field__hint">
-          {task.live ? 'The agent already has it: changes here are for your list, not sent to the agent.' : 'What the agent is told, in full.'}
+          {task.live ? 'Its agent already has it: changes here are for your list, not sent to the agent.' : 'What the agent is told, in full.'}
         </span>
       </label>
       <div className="tdetail__pair">
@@ -955,16 +1289,19 @@ function TaskFields({ task, draft, onChange }: { task: TaskDetail; draft: Draft;
         <div className="field">
           <label htmlFor="task-project">Project</label>
           <ProjectSelect id="task-project" value={draft.project} onChange={(project) => onChange({ ...draft, project })} />
-          <span className="field__hint">
-            {task.project != null ? (
-              <a href={`#/m/projects/${task.project}`}>Open {task.project_name || 'the project'}</a>
-            ) : (
-              'Its agent starts in the project’s folder.'
-            )}
-          </span>
+          <span className="field__hint">Its agent starts in the project’s folder.</span>
         </div>
       </div>
-    </section>
+      <div className="tbrief__keys">
+        <button className="btn tnext__btn tnext__main" type="submit" disabled={busy || !canSave} aria-keyshortcuts="Control+S Meta+S">
+          {busy ? 'Saving…' : 'Save changes'}
+        </button>
+        <button className="btn btn--quiet tnext__btn" type="button" onClick={onCancel}>
+          Cancel
+        </button>
+        <span className="tdetail__note">⌘/Ctrl+S saves, Escape cancels.</span>
+      </div>
+    </form>
   )
 }
 
@@ -1074,51 +1411,6 @@ function useAgentPick(project: Project | undefined) {
     </>
   )
   return { fields, body, ready: usable && (how === 'new' || !!chosenPane) }
-}
-
-/** Give the task to an agent already open in Herdr, or start a new one in the project's folder. */
-function AssignForm({ task, dirty, onAssigned }: { task: TaskDetail; dirty: boolean; onAssigned: () => void }) {
-  const { agents, projects, refreshTasks, refreshAgents } = useHub()
-  const pick = useAgentPick((projects ?? []).find((p) => p.id === task.project))
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-
-  if (!agents) return null
-  if (!agents.available || agents.terminal !== 'control')
-    return (
-      <section className="sheet__section">
-        <h3>Give it to an agent</h3>
-        {pick.fields}
-      </section>
-    )
-
-  const assign = async () => {
-    setBusy(true)
-    setError('')
-    try {
-      await api(`tasks/${task.id}/assign`, { method: 'POST', json: pick.body() })
-      onAssigned()
-      refreshTasks()
-      refreshAgents()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Couldn't hand it over.")
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <section className="sheet__section">
-      <h3>Give it to an agent</h3>
-      {pick.fields}
-      {error && <p className="notice signal-text">{error}</p>}
-      {dirty && <p className="tdetail__note">Save your changes first: the agent is given the task as saved.</p>}
-      <div className="sheet__actions tdetail__actions">
-        <button className="btn" type="button" disabled={busy || !pick.ready || dirty} onClick={assign}>
-          <Icon name="agent" size={16} /> {busy ? 'Handing over…' : task.state === 'failed' ? 'Try again' : 'Give it to the agent'}
-        </button>
-      </div>
-    </section>
-  )
 }
 
 type Phase = 'starting' | 'working' | 'blocked' | 'idle'
