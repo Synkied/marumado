@@ -1210,6 +1210,56 @@
   color: var(--ink-3);
 }
 
+/* A quick close on each row of the list: shown on hover or focus (always on touch screens), two presses to end it. */
+.thread-wrap {
+  position: relative;
+  flex: none;
+}
+
+.thread__close {
+  position: absolute;
+  top: var(--sp-2);
+  right: var(--sp-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 var(--sp-2);
+  border: 1px solid var(--rule-soft);
+  border-radius: 999px;
+  background: var(--ground-raised);
+  color: var(--ink-2);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity var(--dur-quick) ease-out;
+}
+
+.thread-wrap:hover .thread__close,
+.thread-wrap:focus-within .thread__close,
+.thread-wrap.has-error .thread__close,
+.thread__close.btn--armed {
+  opacity: 1;
+}
+
+.thread__close:hover:not(:disabled) {
+  color: var(--ink);
+  border-color: var(--rule);
+}
+
+.thread-wrap.has-error .thread__close:not(.btn--armed) {
+  color: var(--signal-text);
+  border-color: var(--signal-text);
+}
+
+@media (hover: none) {
+  .thread__close {
+    opacity: 1;
+  }
+}
+
 /* The agents waiting on you, from every workspace, above the rest: each opens where you answer it. */
 .threads__needs {
   padding-bottom: var(--sp-3);

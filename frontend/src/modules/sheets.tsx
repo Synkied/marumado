@@ -820,11 +820,23 @@ function AgentKind({ agent: a }: { agent: Agent }) {
 
 /** An agent in the side list, as a conversation in a chat app, in two lines: its name, how long since its last step and
     what it is (claude, codex…), at the row's end, then where it works and what it is on. The whole row opens it. */
-function AgentRow({ agent: a, active, place, doing }: { agent: Agent; active: boolean; place: string; doing?: Doing }) {
+function AgentRow({ agent: a, active, place, doing, control }: { agent: Agent; active: boolean; place: string; doing?: Doing; control: boolean }) {
+  const { refreshAgents } = useHub()
+  const [closeError, setCloseError] = useState('')
   const queued = a.queued?.length ?? 0
   const fault = a.status === 'blocked'
   const state = capital(STATE_WORDS[a.status])
-  return (
+  const closePane = async () => {
+    setCloseError('')
+    try {
+      await api(`agents/${encodeURIComponent(a.pane_id)}/close?${sourceQuery(sourceOf(a))}`, { method: 'POST' })
+      refreshAgents()
+      if (active) go('#/m/agents')
+    } catch (err) {
+      setCloseError(err instanceof Error ? err.message : "Couldn't close it.")
+    }
+  }
+  const link = (
     <a className={`thread${active ? ' is-active' : ''}${fault ? ' is-fault' : ''}`} href={agentHref(a)} aria-current={active ? 'page' : undefined} title={`${agentLabel(a)} · ${a.kind}`}>
       <AgentMark agent={a} label={state} size={30} />
       <span className="thread__main">
@@ -851,6 +863,22 @@ function AgentRow({ agent: a, active, place, doing }: { agent: Agent; active: bo
         </span>
       </span>
     </a>
+  )
+  if (!control) return link
+  const what = a.kind === 'terminal' ? 'terminal' : a.kind
+  return (
+    <div className={`thread-wrap${closeError ? ' has-error' : ''}`}>
+      {link}
+      <ConfirmButton
+        className="thread__close"
+        confirmLabel="Close?"
+        onConfirm={closePane}
+        title={closeError ? `Couldn't close it: ${closeError}` : `Close ${agentLabel(a)}: ends its pane in Herdr${a.kind === 'terminal' ? '' : `, and ${what} with it`}`}
+      >
+        <Icon name="close" size={14} />
+        <span className="sr-only">Close {agentLabel(a)}</span>
+      </ConfirmButton>
+    </div>
   )
 }
 
@@ -1247,7 +1275,7 @@ function AgentsSheet({ sub }: { sub?: string }) {
     const f = folderOf.get(agentKey(a))
     return f?.now && f.panes.length === 1 ? { title: f.now.title, t: f.now.t } : undefined
   }
-  const row = (a: Agent) => <AgentRow key={agentKey(a)} agent={a} active={!listOnly && a === current} place={projectFor(a)?.name ?? a.cwd} doing={doingOf(a)} />
+  const row = (a: Agent) => <AgentRow key={agentKey(a)} agent={a} active={!listOnly && a === current} place={projectFor(a)?.name ?? a.cwd} doing={doingOf(a)} control={mode === 'control'} />
   const calm = (as: Agent[]) => as.filter((a) => !(a.kind !== 'terminal' && a.status === 'blocked'))
   const elsewhere = waiting.filter((a) => a !== current).length + asks.length
   const where = (
