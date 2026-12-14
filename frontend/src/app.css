@@ -348,19 +348,27 @@
   cursor: default;
 }
 
+/* The machine picker sits beside the vitals it switches: an icon and a chevron, no name (the native list names them
+   when it opens, the tooltip says which one is shown). The select lies over the whole key, invisible, to take clicks. */
+.top__machine {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+}
+
 .picker {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-3);
+  gap: var(--sp-2);
   min-height: 36px;
-  padding: 0 var(--sp-3) 0 var(--sp-6);
+  padding: 0 var(--sp-3);
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: var(--ground-raised);
   box-shadow: var(--shadow-panel);
   color: var(--ink-2);
-  min-width: 0;
+  cursor: pointer;
 }
 
 .picker:hover,
@@ -370,20 +378,14 @@
 
 .picker select {
   appearance: none;
-  min-width: 0;
-  max-width: 18ch;
-  min-height: 32px;
-  padding: 0 var(--sp-12) 0 0;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
   border: 0;
-  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat right 6px center;
   font-size: var(--text-md);
-  color: inherit;
-  text-overflow: ellipsis;
   cursor: pointer;
-}
-
-.picker select:focus {
-  outline: none;
 }
 
 .picker option {
@@ -2761,17 +2763,10 @@ button.chip:disabled {
 
 /* ---------- narrow screens ---------- */
 
-/* A crowded bar lets 丸窓 go first: below 1600px the strip of keys needs its room. With the machine picker in the
-   bar too, the keys keep their dials and drop their names (the dials still say them on hover and to screen readers). */
+/* A crowded bar lets 丸窓 go first: below 1600px the strip of keys needs its room. */
 @media (max-width: 1599px) {
   .wordmark__kanji {
     display: none;
-  }
-  .top:has(.picker) .cell.work__cell .cell__label {
-    display: none;
-  }
-  .top:has(.picker) .cell.work__cell {
-    padding: var(--sp-2);
   }
 }
 
@@ -2790,9 +2785,6 @@ button.chip:disabled {
     grid-template-columns: 1fr auto auto auto auto;
     gap: var(--sp-6);
     padding: var(--sp-5) 0;
-  }
-  .picker select {
-    max-width: 14ch;
   }
   .machines__readings {
     display: grid;
@@ -3342,9 +3334,6 @@ a.itemcard__name:hover {
   .stream,
   .btn {
     min-height: var(--touch);
-  }
-  .picker select {
-    min-height: 42px;
   }
   .stream {
     min-width: var(--touch);

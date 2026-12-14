@@ -11,7 +11,7 @@ import { Toasts } from './components/Toasts'
 import { TokenGate } from './components/TokenGate'
 import { logOut } from './lib/api'
 import { bytes } from './lib/format'
-import { CPU_BUDGET, isMachineModule, MEM_BUDGET, useHub, type ModuleId } from './lib/hub'
+import { CPU_BUDGET, MEM_BUDGET, useHub, type ModuleId } from './lib/hub'
 import { agentHref } from './lib/agents'
 import { useMachines } from './lib/machines'
 import { useAgentCallbacks } from './lib/notify'
@@ -46,7 +46,8 @@ function Wordmark() {
 
 const MANAGE = 'manage'
 
-/** Which machine the machine modules (Machine, Processes, Ports, Docker) show. Another machine than this one is
+/** Which machine the machine modules (Machine, Processes, Ports, Docker) and the vitals beside it show: always in the
+    bar, an icon and a chevron with no name (the list names them when it opens). Another machine than this one is
     marked, so it is never mistaken for it. Your work (projects, tasks, agents…) lives here whichever it is. */
 function MachinePicker() {
   const { machines, current, currentMachine, select } = useMachines()
@@ -54,8 +55,12 @@ function MachinePicker() {
   if (!machines) return null
   const remote = currentMachine && !currentMachine.local
   return (
-    <label className={`picker${remote ? ' picker--remote' : ''}${currentMachine?.state === 'down' ? ' is-fault' : ''}`} title="Which machine Marumado shows">
+    <label
+      className={`picker${remote ? ' picker--remote' : ''}${currentMachine?.state === 'down' ? ' is-fault' : ''}`}
+      title={`Machine: ${currentMachine ? (currentMachine.local ? 'this one' : streaming ? 'another machine' : currentMachine.name) : '…'}`}
+    >
       <Icon name="server" size={16} />
+      <Icon name="chevron" size={12} />
       <span className="sr-only">Machine</span>
       <select
         value={String(current)}
@@ -296,7 +301,6 @@ export default function App() {
           <div className="top__brand">
             {!narrow && <HistoryArrows />}
             <Wordmark />
-            {activeModule && isMachineModule(activeModule) && <MachinePicker />}
             <StreamingToggle />
             <Appearance
               open={appearanceOpen}
@@ -313,7 +317,10 @@ export default function App() {
             <Icon name="search" size={20} />
             <span className="sr-only">Search</span>
           </button>
-          <Vitals />
+          <div className="top__machine">
+            <MachinePicker />
+            <Vitals />
+          </div>
           <AlertTray />
         </header>
 
