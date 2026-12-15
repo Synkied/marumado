@@ -6,14 +6,15 @@ import { Secret, useStreaming } from '../lib/streaming'
 import { toast } from '../lib/toast'
 import { usePoll } from '../lib/usePoll'
 import { SheetHead } from './sheetHead'
+import { DayRead } from './rhythmDay'
 import { ListeningView } from './rhythmListening'
-import { clock, hm, message, TZ, type Settings } from './rhythmUtil'
+import { CATEGORY_WORDS, clock, hm, message, MIN, pct, span, TZ, type Settings } from './rhythmUtil'
 import './rhythm.css'
 
 /* Rhythm: your day at the PC, minute by minute (backend core/rhythm.py), sensed by the desktop app. */
 
 type State = 'active' | 'idle' | 'locked'
-type Minute = { t: number; state: State; app: string; category: string; project: number | null; call: string; music: string; track: string; artist: string; edit: number | null }
+export type Minute = { t: number; state: State; app: string; category: string; project: number | null; call: string; music: string; track: string; artist: string; edit: number | null }
 type EditKind = 'remove' | 'add' | 'relabel'
 type Edit = { id: number; kind: EditKind; start: number; end: number; label: string; category: string; project: number | null; call: string }
 type Focus = { start: number; end: number; minutes: number; project: number | null }
@@ -33,7 +34,9 @@ type Figures = {
   artists: Record<string, number>
   tracks: { title: string; artist: string; source: string; minutes: number }[]
 }
-type DayData = {
+/** An hour of an older day: minutes by state, app, category, project (id), call, source and artist. */
+export type HourSum = { t: number } & Partial<Record<'states' | 'apps' | 'categories' | 'projects' | 'calls' | 'music' | 'artists' | 'agents', Record<string, number>>>
+export type DayData = {
   day: string
   today: string
   cutoff: number
@@ -43,22 +46,14 @@ type DayData = {
   minutes: Minute[]
   agents?: [number, number, number][]
   edits: Edit[]
+  /** Only for a day kept by the hour. */
+  hours?: HourSum[]
   figures: Figures
 }
 type When = 'app' | 'title' | 'mic' | 'call title'
 type Rule = { when: When; pattern: string; category?: string; project?: number; call?: string }
-type WeekDay = { day: string; hours: number[]; calls: number; first: number | null; last: number | null; late: boolean }
+export type WeekDay = { day: string; hours: number[]; calls: number; first: number | null; last: number | null; late: boolean }
 
-const MIN = 60_000
-const CATEGORY_WORDS: Record<string, string> = {
-  code: 'Code',
-  chat: 'Chat',
-  meeting: 'Meeting',
-  browsing: 'Browsing',
-  games: 'Games',
-  media: 'Media',
-  other: 'Other',
-}
 const WHENS: [When, string][] = [
   ['app', 'App in front'],
   ['title', 'Window title'],
@@ -66,7 +61,6 @@ const WHENS: [When, string][] = [
   ['call title', 'Browser call, title'],
 ]
 
-const sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + b, 0)
 const here = (m: Minute) => m.state === 'active' || !!m.call
 const shiftDay = (day: string, by: number) => {
   const d = new Date(`${day}T12:00:00`)
@@ -171,140 +165,62 @@ function DayView({ settings }: { settings: Settings }) {
   const d = poll.data
   const names = useProjectNames()
   const [sel, setSel] = useState<[number, number] | null>(null)
-  const pick = (next: string | null) => {
+  const [open, setOpen] = useState(false)
+  const minute = useRef<HTMLElement>(null)
+  const go = (next: string | null) => {
     setDay(next)
     setSel(null)
   }
+  // Picked from the clock, the chapters or the hour card: shown, and changed, in the minute-by-minute timeline.
+  const pick = (s: [number, number]) => {
+    setSel(s)
+    setOpen(true)
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    requestAnimationFrame(() => minute.current?.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' }))
+  }
 
   if (!d) return <div className="sheet__empty">{poll.error ? `Couldn't read the day: ${poll.error.message}` : 'Reading the day…'}</div>
-  const f = d.figures
-  const present = sum(f.categories)
-  const calls = sum(f.calls)
-  const listening = sum(f.music ?? {})
-  const focus = f.focus.reduce((a, b) => a + b.minutes, 0)
   const isToday = d.day === d.today
   const editable = d.kept === 'minutes'
 
   return (
     <>
       <div className="rhythm__daybar">
-        <button className="btn btn--quiet" type="button" onClick={() => pick(shiftDay(d.day, -1))} aria-label="The day before">
+        <button className="btn btn--quiet" type="button" onClick={() => go(shiftDay(d.day, -1))} aria-label="The day before">
           ←
         </button>
         <label className="rhythm__date">
           <span className="sr-only">Day</span>
-          <input type="date" value={d.day} max={d.today} onChange={(e) => e.target.value && pick(e.target.value)} />
+          <input type="date" value={d.day} max={d.today} onChange={(e) => e.target.value && go(e.target.value)} />
         </label>
-        <button className="btn btn--quiet" type="button" disabled={isToday} onClick={() => pick(shiftDay(d.day, 1) >= d.today ? null : shiftDay(d.day, 1))} aria-label="The day after">
+        <button className="btn btn--quiet" type="button" disabled={isToday} onClick={() => go(shiftDay(d.day, 1) >= d.today ? null : shiftDay(d.day, 1))} aria-label="The day after">
           →
         </button>
+        <h3 className="rhythm__day">{new Date(`${d.day}T12:00:00`).toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })}</h3>
         {!isToday && (
-          <button className="btn btn--quiet" type="button" onClick={() => pick(null)}>
+          <button className="btn btn--quiet" type="button" onClick={() => go(null)}>
             Today
           </button>
         )}
       </div>
 
-      <dl className="rhythm__figures">
-        <div>
-          <dt>At the PC</dt>
-          <dd>{hm(present)}</dd>
-        </div>
-        <div>
-          <dt>Day</dt>
-          <dd>
-            {f.first ? `${clock(f.first)} – ${clock(f.last!)}` : '—'}
-            {f.late && <span className="rhythm__late"> late</span>}
-          </dd>
-        </div>
-        <div>
-          <dt>Calls</dt>
-          <dd>{calls ? hm(calls) : '—'}</dd>
-        </div>
-        {(settings.music || listening > 0) && (
-          <div>
-            <dt>Listening</dt>
-            <dd>{listening ? hm(listening) : '—'}</dd>
-          </div>
-        )}
-        <div>
-          <dt>Focus</dt>
-          <dd>{focus ? `${hm(focus)} · ${f.focus.length} block${f.focus.length > 1 ? 's' : ''}` : '—'}</dd>
-        </div>
-        <div>
-          <dt>Agents waited on you</dt>
-          <dd title="Minutes when an agent needed you or had finished its turn: while you were away, and while you were at the PC">
-            {f.agents.waiting_away || f.agents.waiting_here ? `${hm(f.agents.waiting_away)} away · ${hm(f.agents.waiting_here)} here` : '—'}
-          </dd>
-        </div>
-        <div>
-          <dt>Agents worked while you were away</dt>
-          <dd>{f.agents.working_away ? hm(f.agents.working_away) : '—'}</dd>
-        </div>
-      </dl>
+      <DayRead d={d} names={names} settings={settings} sel={sel} onPick={editable ? pick : null} />
 
       {editable ? (
-        <>
-          <Timeline key={d.day} d={d} sel={sel} onSelect={setSel} names={names} settings={settings} onDone={poll.refresh} />
-        </>
+        <section className="rh-minute" ref={minute}>
+          <button type="button" className="rh-minute__key" aria-expanded={open} aria-controls="rh-minute" onClick={() => setOpen(!open)}>
+            <span className="rhythm__h">Minute by minute</span>
+            <span className="rh-minute__says">Zoom in, relabel or remove a span, add what the PC missed</span>
+            <Icon name={open ? 'minus' : 'plus'} size={18} />
+          </button>
+          {open && (
+            <div id="rh-minute">
+              <Timeline key={d.day} d={d} sel={sel} onSelect={setSel} names={names} settings={settings} onDone={poll.refresh} />
+            </div>
+          )}
+        </section>
       ) : (
-        <p className="notice">This day is older than 30 days: it is kept by the hour, so there is no timeline to show or edit.</p>
-      )}
-
-      <Mix title="Doing" rows={Object.entries(f.categories).map(([k, n]) => [CATEGORY_WORDS[k] ?? k, n, `rh-cat--${k}`])} />
-
-      <div className="rhythm__cols">
-        <Breakdown title="Apps" rows={Object.entries(f.apps).map(([k, n]) => [k, n])} secret />
-        <Breakdown title="Projects" rows={Object.entries(f.projects).map(([k, n]) => [names.get(Number(k)) ?? `Project ${k}`, n])} secret />
-        <Breakdown title="Calls" rows={Object.entries(f.calls).map(([k, n]) => [k, n, 'rh-call'])} />
-      </div>
-
-      <Mix title="Listening" rows={Object.entries(f.music ?? {}).map(([k, n]) => [k, n, 'rh-music'])} ramp />
-
-      <div className="rhythm__cols">
-        <Breakdown title="Artists" rows={Object.entries(f.artists ?? {}).map(([k, n]) => [k, n, 'rh-music'])} secret />
-      {(f.tracks ?? []).length > 0 && (
-        <section className="rhythm__section">
-          <header className="rhythm__sechead">
-            <h3 className="rhythm__h">What you listened to</h3>
-            <a className="rhythm__more" href="#/m/rhythm/listening">
-              All you listened to →
-            </a>
-          </header>
-          <ul className="list">
-            {f.tracks.slice(0, 5).map((t) => (
-              <li className="row" key={`${t.source}|${t.artist}|${t.title}`}>
-                <span className="row__main">
-                  <Secret>{t.title}</Secret>
-                  <span className="row__sub">
-                    <Secret>{t.artist || 'unknown artist'}</Secret> · {t.source}
-                  </span>
-                </span>
-                <span className="row__meta">{hm(t.minutes)}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      </div>
-
-      {f.focus.length > 0 && (
-        <section className="rhythm__section">
-          <h3 className="rhythm__h">Focus blocks</h3>
-          <ul className="list">
-            {f.focus.map((b) => (
-              <li className="row" key={b.start}>
-                <span className="row__main">
-                  {clock(b.start)} – {clock(b.end)}
-                  <span className="row__sub">
-                    <Secret>{b.project !== null ? (names.get(b.project) ?? 'a project') : 'code'}</Secret>
-                  </span>
-                </span>
-                <span className="row__meta">{hm(b.minutes)}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
+        <p className="notice">This day is older than 30 days, so it is kept by the hour: no chapters, and nothing to correct.</p>
       )}
 
       {d.edits.length > 0 && <EditList edits={d.edits} names={names} onDone={poll.refresh} />}
@@ -314,59 +230,31 @@ function DayView({ settings }: { settings: Settings }) {
 
 type Row = [string, number, string?]
 
-const pct = (n: number, total: number) => {
-  const p = (n / total) * 100
-  return p >= 1 ? `${Math.round(p)}%` : '<1%'
-}
 const byMinutes = (rows: Row[]) => rows.filter((r) => r[1] > 0).sort((a, b) => b[1] - a[1])
 
-/** A ranking read from the top: the leader at reading size with its share, the next few as rows with a meter of their share,
- * and the rest folded into one line, so the total always adds up. */
-export function Breakdown({ title, rows, secret, show = 6 }: { title: string; rows: Row[]; secret?: boolean; show?: number }) {
+/** What a span held of one kind, largest first: names and times, no more than fit a glance. */
+function Held({ title, rows, secret, show = 6 }: { title: string; rows: Row[]; secret?: boolean; show?: number }) {
   const sorted = byMinutes(rows)
   if (!sorted.length) return null
-  const total = sorted.reduce((a, r) => a + r[1], 0)
-  const name = (label: string) => (secret ? <Secret>{label}</Secret> : label)
-  const [[lead, leadN, leadCls], ...after] = sorted
-  const shown = after.slice(0, show - 1)
-  const folded = after.slice(show - 1)
-  const foldedN = folded.reduce((a, r) => a + r[1], 0)
+  const folded = sorted.slice(show)
   return (
-    <section className="rhythm__section rh-rank">
+    <section className="rhythm__section rh-held">
       <h3 className="rhythm__h">{title}</h3>
-      <div className="rh-rank__lead">
-        <span className="rh-rank__leadname">{name(lead)}</span>
-        <span className="rh-rank__leadval">
-          {hm(leadN)}
-          {sorted.length > 1 && <span className="rh-rank__share">{pct(leadN, total)}</span>}
-        </span>
-        <span className="rh-rank__meter rh-rank__meter--lead" aria-hidden="true">
-          <i className={leadCls} style={{ width: `${(leadN / total) * 100}%` }} />
-        </span>
-      </div>
-      {(shown.length > 0 || folded.length > 0) && (
-        <ol className="rh-rank__rows">
-          {shown.map(([label, n, cls]) => (
-            <li key={label}>
-              <span className="rh-rank__name">{name(label)}</span>
-              <span className="rh-rank__val">{hm(n)}</span>
-              <span className="rh-rank__share">{pct(n, total)}</span>
-              <span className="rh-rank__meter" aria-hidden="true">
-                <i className={cls} style={{ width: `${(n / total) * 100}%` }} />
-              </span>
-            </li>
-          ))}
-          {folded.length > 0 && (
-            <li className="rh-rank__folded">
-              <span className="rh-rank__name">
-                {folded.length} more
-              </span>
-              <span className="rh-rank__val">{hm(foldedN)}</span>
-              <span className="rh-rank__share">{pct(foldedN, total)}</span>
-            </li>
-          )}
-        </ol>
-      )}
+      <ul>
+        {sorted.slice(0, show).map(([label, n, cls]) => (
+          <li key={label}>
+            {cls && <i className={`rh-dot ${cls}`} />}
+            <span className="rh-held__name">{secret ? <Secret>{label}</Secret> : label}</span>
+            <span className="rh-num">{hm(n)}</span>
+          </li>
+        ))}
+        {folded.length > 0 && (
+          <li className="rh-quiet">
+            <span className="rh-held__name">{folded.length} more</span>
+            <span className="rh-num">{hm(folded.reduce((a, r) => a + r[1], 0))}</span>
+          </li>
+        )}
+      </ul>
     </section>
   )
 }
@@ -420,7 +308,7 @@ const ZOOMS: [number | null, string][] = [
 ]
 
 // Geometry, in pixels.
-const LANE_YOU = 56
+const LANE_YOU = 32
 const LANE = 12
 const LANE_GAP = 6
 const AXIS = 22
@@ -450,7 +338,6 @@ const runAt = <T,>(rs: Run<T>[], t: number) => rs.find((r) => r.a <= t && t < r.
 const presence = (m: Minute) => (m.state === 'locked' ? 'locked' : m.state === 'idle' && !m.call ? 'idle' : `here|${m.category}|${m.app}|${m.project}|${m.call}`)
 const stateWord = (m: Minute) => (m.state === 'locked' ? 'Locked or asleep' : m.state === 'idle' && !m.call ? 'Idle' : (CATEGORY_WORDS[m.category] ?? (m.category || 'Other')))
 const stateClass = (m: Minute) => (m.state === 'locked' ? 'rh-locked' : m.state === 'idle' && !m.call ? 'rh-idle' : `rh-cat--${m.category || 'other'}`)
-const span = (a: number, b: number) => `${clock(a)} – ${clock(b)}`
 const minutes = (a: number, b: number) => Math.round((b - a) / MIN)
 
 /** The day's minutes, merged into runs per lane. */
@@ -522,7 +409,10 @@ function Timeline({
   const now = Date.now()
   // Today ends a little past now, not at midnight: the empty evening would take half the paper.
   const end = d.day === d.today ? Math.min(d.end, Math.max(lanes.ms.at(-1)?.t ?? d.start, now) + 30 * MIN) : d.end
-  const full: View = [d.start, end]
+  // And starts a little before you did, not at midnight; unless something earlier is picked.
+  const began = lanes.ms.find((m) => m.state !== 'locked')?.t ?? d.start
+  const from = sel && sel[0] < began ? d.start : Math.max(d.start, Math.floor((began - 30 * MIN) / (30 * MIN)) * 30 * MIN)
+  const full: View = [from, end]
 
   // The window shown; null follows the whole day (and today's growing end).
   const [zoom, setZoom] = useState<View | null>(null)
@@ -732,7 +622,7 @@ function Timeline({
               {visible(lanes.you).map((r) => {
                 const at = rect(r.a, r.b)
                 const cls = stateClass(r.m)
-                const h = r.m.state === 'locked' ? 3 : cls === 'rh-idle' ? 16 : LANE_YOU
+                const h = r.m.state === 'locked' ? 3 : cls === 'rh-idle' ? 10 : LANE_YOU
                 return <rect key={r.a} className={cls} {...at} y={y.you + LANE_YOU - h} height={h} />
               })}
               {y.calls !== undefined && visible(lanes.calls).map((r) => <rect key={r.a} className="rh-call" {...rect(r.a, r.b)} y={y.calls} height={LANE} />)}
@@ -758,7 +648,7 @@ function Timeline({
         </div>
       </div>
 
-      {zoomed && w > 0 && <Overview d={d} end={end} lanes={lanes} view={view} w={w} onMove={(a) => setZoom(fit(a, a + len))} />}
+      {zoomed && w > 0 && <Overview from={from} end={end} lanes={lanes} view={view} w={w} onMove={(a) => setZoom(fit(a, a + len))} />}
 
       <div className="rh-tl__foot">
       <div className="rh-legend">
@@ -869,12 +759,12 @@ function Tip({ d, t, lanes, names, x, w }: { d: DayData; t: number; lanes: Lanes
 }
 
 /** The whole day in a strip under a zoomed timeline, the window shown on it: drag it, or click to move it there. */
-function Overview({ d, end, lanes, view, w, onMove }: { d: DayData; end: number; lanes: Lanes; view: View; w: number; onMove: (a: number) => void }) {
+function Overview({ from, end, lanes, view, w, onMove }: { from: number; end: number; lanes: Lanes; view: View; w: number; onMove: (a: number) => void }) {
   const box = useRef<HTMLDivElement>(null)
   const grab = useRef<number | null>(null)
-  const len = end - d.start
-  const x = (t: number) => ((t - d.start) / len) * w
-  const tAt = (clientX: number) => d.start + ((clientX - box.current!.getBoundingClientRect().left) / w) * len
+  const len = end - from
+  const x = (t: number) => ((t - from) / len) * w
+  const tAt = (clientX: number) => from + ((clientX - box.current!.getBoundingClientRect().left) / w) * len
   const width = view[1] - view[0]
   const down = (e: ReactPointerEvent) => {
     if (e.button !== 0) return
@@ -1060,11 +950,11 @@ function SpanPanel({
 
       {inside.length > 0 && (
         <div className="rh-span__cols">
-          <Mix title="Doing" rows={largest(cats, 99).map(([k, n]) => [CATEGORY_WORDS[k] ?? k, n, `rh-cat--${k}`])} />
-          <Breakdown title="Apps" rows={largest(apps, 99).map(([k, n]) => [k, n])} secret />
-          <Breakdown title="Projects" rows={largest(projects, 99).map(([k, n]) => [k, n])} secret />
-          <Breakdown title="Calls" rows={largest(calls, 99).map(([k, n]) => [k, n, 'rh-call'])} />
-          <Breakdown title="Played" rows={largest(tracks, 99).map(([k, n]) => [k, n, 'rh-music'])} secret />
+          <Held title="Doing" rows={largest(cats, 99).map(([k, n]) => [CATEGORY_WORDS[k] ?? k, n, `rh-cat--${k}`])} />
+          <Held title="Apps" rows={largest(apps, 99).map(([k, n]) => [k, n])} secret />
+          <Held title="Projects" rows={largest(projects, 99).map(([k, n]) => [k, n])} secret />
+          <Held title="Calls" rows={largest(calls, 99).map(([k, n]) => [k, n])} />
+          <Held title="Played" rows={largest(tracks, 99).map(([k, n]) => [k, n])} secret />
         </div>
       )}
 
