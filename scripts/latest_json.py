@@ -22,11 +22,6 @@ TARGETS = {
     'windows-x86_64-nsis': '*-setup.exe',
     'windows-x86_64-msi': '*.msi',
     'windows-x86_64': '*-setup.exe',
-    # One universal app for both.
-    'darwin-aarch64-app': '*.app.tar.gz',
-    'darwin-x86_64-app': '*.app.tar.gz',
-    'darwin-aarch64': '*.app.tar.gz',
-    'darwin-x86_64': '*.app.tar.gz',
 }
 
 

@@ -669,6 +669,144 @@
   text-overflow: ellipsis;
 }
 
+/* ---------- which source the page is for ---------- */
+
+.ledger__sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+}
+
+.ledger__sources .chip[aria-pressed='true'] {
+  background: var(--solid);
+  color: var(--on-solid);
+}
+
+/* ---------- averages: figures on hairlines, and an average week ---------- */
+
+.ledger__stats {
+  margin: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--sp-7) var(--sp-10);
+}
+
+.ledger__stat {
+  min-width: 0;
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--rule-soft);
+}
+
+.ledger__stat dt,
+.ledger__stat-note,
+.ledger__week figcaption {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.ledger__stat dd {
+  display: grid;
+  gap: var(--sp-1);
+  margin: var(--sp-1) 0 0;
+}
+
+.ledger__stat-value {
+  font-family: var(--f-mono);
+  font-size: var(--text-2xl);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.ledger__week {
+  margin: var(--sp-5) 0 0;
+  display: grid;
+  gap: var(--sp-4);
+}
+
+.ledger__week ol {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--sp-2);
+  margin: 0;
+  padding: var(--sp-6);
+  list-style: none;
+  border-radius: var(--radius-lg);
+  background: var(--well);
+  box-shadow: var(--shadow-well);
+}
+
+.ledger__week li {
+  display: grid;
+  gap: var(--sp-2);
+  min-width: 0;
+  font-size: var(--text-sm);
+  text-align: center;
+  color: var(--ink-2);
+}
+
+.ledger__week .ledger__num {
+  font-size: var(--text-sm);
+  text-align: center;
+  color: var(--ink);
+}
+
+.ledger__week-bar {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  height: 64px;
+}
+
+.ledger__week-bar > span {
+  width: min(100%, 48px);
+  border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+  background: var(--mod);
+  opacity: 0.78;
+}
+
+/* ---------- compare: sources, projects or models side by side ---------- */
+
+.ledger__scroll {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.ledger__scroll:focus-visible {
+  outline: 1px solid var(--ink-2);
+  outline-offset: 2px;
+}
+
+.ledger__compare-table {
+  font-size: var(--text-md);
+}
+
+.ledger__compare-table th[scope='col'] {
+  font-size: var(--text-sm);
+}
+
+.ledger__compare-table :is(td, th[scope='col']:not(:first-child)) {
+  padding-left: var(--sp-6);
+  padding-right: 0;
+  text-align: right;
+}
+
+.ledger__compare-table td {
+  font-family: var(--f-mono);
+}
+
+.ledger__compare-table th[scope='row'] {
+  max-width: 28ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-top: 1px solid var(--rule-soft);
+  font-weight: var(--weight-body);
+  color: var(--ink);
+}
+
+.ledger__compare-table tr.is-picked > * {
+  background: var(--well);
+}
+
 /* ---------- every day ---------- */
 
 .row.ledger__day {
@@ -706,6 +844,21 @@
   }
 
   /* Narrower, the meter goes back under the row. */
+  .ledger__stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* Five tabs are wider than a phone: they scroll sideways in their own line. */
+  .seg--tabs.mod-usage {
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .seg--tabs.mod-usage .seg__btn {
+    flex: none;
+  }
+
   .ledger__item.recap__row {
     grid-template-columns: minmax(0, 1fr) 5ch auto 7ch 8.5rem;
   }

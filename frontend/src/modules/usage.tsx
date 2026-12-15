@@ -6,7 +6,9 @@ import { ago, bytes, dollars, tokens } from '../lib/format'
 import { TIME_ZONE, useHub } from '../lib/hub'
 import { Secret } from '../lib/streaming'
 import { dayLabel, shortDay, sumDays, usageDays, type Day, type Sum } from '../lib/usageDays'
+import { ofReport, share, sourceNames, spanStats } from '../lib/usageStats'
 import { SheetHead } from './sheetHead'
+import { Compare, Statistics } from './usageStats'
 import type { UsageCheck, UsageRecap, UsageSource } from '../lib/types'
 import './usage.css'
 
@@ -18,9 +20,10 @@ const SPANS: [number, string][] = [
 ]
 
 /** The page's views, as tabs under its head (`#/m/usage/<id>`); the first is the page itself. */
-type Tab = '' | 'projects' | 'models' | 'collector'
+type Tab = '' | 'compare' | 'projects' | 'models' | 'collector'
 const TABS: [Tab, string][] = [
   ['', 'Overview'],
+  ['compare', 'Compare'],
   ['projects', 'Projects'],
   ['models', 'Models'],
   ['collector', 'Collector'],
@@ -40,7 +43,13 @@ export function UsageSheet({ sub }: { sub?: string }) {
   const tab: Tab = TABS.some(([id]) => id === sub) ? (sub as Tab) : ''
   const [span, setSpan] = useState(30)
   const [picked, setPicked] = useState<string | null>(null)
-  const all = useMemo(() => usageDays(usage, 14), [usage])
+  const [chosen, setChosen] = useState<string | null>(null)
+  const every = useMemo(() => usageDays(usage, 14), [usage])
+  const sources = useMemo(() => sourceNames(usage), [usage])
+  // A source that left the report no longer filters.
+  const source = chosen && sources.includes(chosen) ? chosen : null
+  // One source's days run over the same range as everyone's, so they compare.
+  const all = useMemo(() => (source ? usageDays(ofReport(usage, source), every.length) : every), [usage, source, every])
 
   if (!usage) return <div className="sheet__empty">Reading what your agents used…</div>
 
@@ -52,6 +61,8 @@ export function UsageSheet({ sub }: { sub?: string }) {
   const used = days.filter((d) => d.calls)
   const busiest = used.reduce<Day | undefined>((a, d) => (!a || d.total > a.total ? d : a), undefined)
   const behind = usage.sources.some((s) => s.behind)
+  const stats = spanStats(all, span)
+  const times = day && stats.days > 1 && stats.average > 0 ? day.total / stats.average : 0
   const pick = (d: string | null) => setPicked(d === picked ? null : d)
 
   return (
@@ -89,6 +100,19 @@ export function UsageSheet({ sub }: { sub?: string }) {
         ))}
       </nav>
 
+      {tab !== 'collector' && sources.length > 1 && (
+        <div className="ledger__sources" role="group" aria-label="Source">
+          <button type="button" className="chip" aria-pressed={!source} onClick={() => setChosen(null)}>
+            All sources
+          </button>
+          {sources.map((name) => (
+            <button key={name} type="button" className="chip" aria-pressed={source === name} onClick={() => setChosen(source === name ? null : name)}>
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+
       {tab === '' && (
         <div className="ledger__lead">
           <section className="ledger__focus" aria-live="polite">
@@ -125,6 +149,12 @@ export function UsageSheet({ sub }: { sub?: string }) {
                   whole.total > 0 && (
                     <>
                       <span className="mono">{share(day.total, whole.total)}</span> of {spanTitle.toLowerCase()}
+                      {times > 0 && (
+                        <>
+                          {' · '}
+                          <span className="mono">{times.toFixed(1)}×</span> an average day worked
+                        </>
+                      )}
                     </>
                   )
                 ) : busiest ? (
@@ -145,7 +175,7 @@ export function UsageSheet({ sub }: { sub?: string }) {
         </div>
       )}
 
-      {(tab === 'projects' || tab === 'models') && (
+      {(tab === 'projects' || tab === 'models' || tab === 'compare') && (
         <section className="ledger__scope" aria-live="polite">
           <div className="ledger__scope-line">
             <h3 className="ledger__when">
@@ -177,11 +207,15 @@ export function UsageSheet({ sub }: { sub?: string }) {
         </section>
       )}
 
-      {(tab === 'projects' || tab === 'models') && shown.calls === 0 && (
+      {(tab === 'projects' || tab === 'models' || tab === 'compare') && shown.calls === 0 && (
         <p className="sheet__empty">
           No agent work {day ? `on ${dayLabel(day.day).toLowerCase() === 'today' ? 'today' : dayLabel(day.day)}` : `in the ${spanTitle.toLowerCase()}`}. Pick a
           day with a column to see it.
         </p>
+      )}
+
+      {tab === 'compare' && shown.calls > 0 && (
+        <Compare rows={usage.rows} priced={usage.priced} days={day ? [day] : days} source={source} onSource={setChosen} />
       )}
 
       {tab === 'projects' && shown.calls > 0 && (
@@ -192,6 +226,7 @@ export function UsageSheet({ sub }: { sub?: string }) {
           from={day ? day.day : days[days.length - 1].day}
           to={day ? day.day : days[0].day}
           when={day ? dayLabel(day.day).toLowerCase() : spanTitle.toLowerCase()}
+          source={source}
         />
       )}
 
@@ -201,6 +236,8 @@ export function UsageSheet({ sub }: { sub?: string }) {
           {shown.sources.size > 1 && <Breakdown title="By source" items={shown.sources} total={shown.total} />}
         </div>
       )}
+
+      {tab === '' && used.length > 0 && <Statistics stats={stats} span={span} />}
 
       {tab === '' && used.length > 0 && (
         <section className="sheet__section">
@@ -239,12 +276,6 @@ export function UsageSheet({ sub }: { sub?: string }) {
       {tab === 'collector' && <Collector sources={usage.sources} day={day?.day ?? all[0].day} />}
     </div>
   )
-}
-
-/** "4%", "<1%". */
-function share(n: number, of: number): string {
-  const p = (n / of) * 100
-  return p > 0 && p < 1 ? '<1%' : `${Math.round(p)}%`
 }
 
 /** One column per day, oldest at the left, on ruled space: the height is the day's tokens, on a square-root scale so
@@ -423,7 +454,7 @@ type Writing = { busy: Set<string>; errors: Map<string, string> }
 /** What was done on each project over the days shown: the projects by tokens (their share, tokens, cost), each with a
     summary Claude writes from what its agents were told, its commits and its finished tasks (core/recap.py). Written
     on demand, one project or all of them, and kept, so they come back with the same days. */
-function ProjectWork({ items, total, from, to, when }: { items: Map<string, Sum>; total: number; from: string; to: string; when: string }) {
+function ProjectWork({ items, total, from, to, when, source }: { items: Map<string, Sum>; total: number; from: string; to: string; when: string; source: string | null }) {
   const [recaps, setRecaps] = useState<Map<string, UsageRecap>>(new Map())
   const [writing, setWriting] = useState<Writing>({
     busy: new Set(),
@@ -489,7 +520,9 @@ function ProjectWork({ items, total, from, to, when }: { items: Map<string, Sum>
         <div>
           <h3 id="recap-title">What was done</h3>
           <p className="recap__lede">
-            Each project's share of {when}. A summary is written by Claude from what its agents were asked, its commits and its finished tasks.
+            Each project's share of {when}
+            {source && ` on ${source}`}. A summary is written by Claude from what its agents were asked, its commits and its finished tasks
+            {source && ', on every source'}.
           </p>
         </div>
         {missing.length > 1 && (

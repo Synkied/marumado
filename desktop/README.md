@@ -88,7 +88,7 @@ Rust and Tauri's [prerequisites](https://v2.tauri.app/start/prerequisites/) for 
 `libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev` (Debian, Ubuntu): without the AppIndicator one,
 `npm run build` builds the program and then fails to bundle it ("Can't detect any appindicator library"). Install
 the `.deb` from `bundle/deb/` to get Marumado in the app list, where Ubuntu can pin it to the dock. GitHub Actions builds it for
-Linux, Windows and macOS on every change here (`.github/workflows/desktop.yml`) and keeps the bundles as the run's
+Linux and Windows (not macOS for now) on every change here (`.github/workflows/desktop.yml`) and keeps the bundles as the run's
 artifacts. They aren't signed yet.
 
 ## Release it
@@ -107,11 +107,11 @@ bundles and a Docker image of the same version:
    `pyproject.toml`, and their lock files), asks, then commits `chore: release v0.2.0`, tags `v0.2.0` and pushes both
    (`scripts/release.py`; `YES=1` skips the question).
 2. The tag starts the release on GitHub. `.github/workflows/image.yml` checks the tag against `tauri.conf.json`, then publishes
-   `ghcr.io/synkied/marumado:0.2.0` (and `:latest`) for amd64 and arm64. `desktop.yml` builds the bundles on Linux,
-   Windows and macOS, checks the tag against all four versions, then creates the release `v0.2.0` with the `.deb`,
-   `.rpm`, `.AppImage`, `.msi`, `-setup.exe` and `.dmg` attached, and notes made from the commits and pull requests
-   since the last release (edit them on GitHub afterwards). It also attaches the macOS `.app.tar.gz` and `latest.json`
-   (`scripts/latest_json.py`): the installed apps update from those.
+   `ghcr.io/synkied/marumado:0.2.0` (and `:latest`) for amd64 and arm64. `desktop.yml` builds the bundles on Linux
+   and Windows, checks the tag against all four versions, then creates the release `v0.2.0` with the `.deb`,
+   `.rpm`, `.AppImage`, `.msi` and `-setup.exe` attached, and notes made from the commits and pull requests
+   since the last release (edit them on GitHub afterwards). It also attaches `latest.json`
+   (`scripts/latest_json.py`): the installed apps find their updates in it.
 3. The first time only: make the package public (GitHub → the package → *Package settings* → *Change visibility*),
    or nobody else can pull it.
 
@@ -120,7 +120,7 @@ bundles and a Docker image of the same version:
 The app looks for a newer version 30 seconds after it starts and every 6 hours, and when *Check for updates* is
 clicked in the tray's menu (`src-tauri/src/update.rs`). It reads `latest.json` from the latest GitHub release. When a
 newer version is out, the menu offers *Update to Marumado X.Y.Z*. That item downloads the bundle for the kind of
-install the app came from (AppImage, `.deb`, `.rpm`, NSIS, MSI or the macOS app), checks its signature, installs it
+install the app came from (AppImage, `.deb`, `.rpm`, NSIS or MSI), checks its signature, installs it
 and restarts the app. A `.deb` or `.rpm` asks for the password first. The new app then starts its own version's
 Marumado.
 

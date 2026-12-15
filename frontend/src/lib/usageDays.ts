@@ -9,7 +9,7 @@ export type Sum = { tokens: Tokens; total: number; calls: number; cost: number; 
 
 export type Day = Sum & { day: string; models: Map<string, Sum>; projects: Map<string, Sum>; sources: Map<string, Sum> }
 
-const empty = (): Sum => ({ tokens: { input: 0, cache_write: 0, cache_read: 0, output: 0 }, total: 0, calls: 0, cost: 0, priced: true })
+export const empty = (): Sum => ({ tokens: { input: 0, cache_write: 0, cache_read: 0, output: 0 }, total: 0, calls: 0, cost: 0, priced: true })
 
 function add(into: Sum, r: UsageRow, priced: boolean) {
   const [, , , , calls, input, write, write1h, read, output, cost] = r
@@ -81,7 +81,7 @@ export function sumDays(days: Day[]): Day {
   return out
 }
 
-function plus(a: Sum, b: Sum): Sum {
+export function plus(a: Sum, b: Sum): Sum {
   return {
     tokens: {
       input: a.tokens.input + b.tokens.input,
