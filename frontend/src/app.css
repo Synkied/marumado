@@ -499,6 +499,8 @@
     min-height: 600px;
   }
   .side {
+    /* Holds its absolute children (every .sr-only): outside it they'd make the page itself scroll, with no way back. */
+    position: relative;
     overflow-y: auto;
     overscroll-behavior: contain;
   }
@@ -529,6 +531,13 @@
   }
   .agents .term {
     min-height: 0;
+  }
+}
+
+/* Shorter than .app's least height, the page scrolls too: the sheet hands it the wheel at its ends. */
+@media (min-width: 861px) and (max-height: 599px) {
+  .side {
+    overscroll-behavior: auto;
   }
 }
 
