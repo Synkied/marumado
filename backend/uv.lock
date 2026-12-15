@@ -233,7 +233,7 @@ wheels = [
 
 [[package]]
 name = "marumado-backend"
-version = "0.9.130"
+version = "0.9.131"
 source = { virtual = "." }
 dependencies = [
     { name = "a2wsgi" },
