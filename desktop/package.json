@@ -1,7 +1,7 @@
 {
   "name": "marumado-desktop",
   "private": true,
-  "version": "0.9.128",
+  "version": "0.9.129",
   "type": "module",
   "scripts": {
     "tauri": "tauri",
