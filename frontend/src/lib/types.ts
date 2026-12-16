@@ -231,6 +231,9 @@ export type Agent = {
   workspace: string
   workspace_id?: string
   focused: boolean
+  /** who it is (core/characters.py): what it is drawn as, and its name. Null for a plain terminal; absent from older
+      Marumados. */
+  character?: { look: string; name: string } | null
   /** the project it works in, by folder (or by name, on another machine) */
   project?: ProjectRef
   /** the plans' steps waiting for it, next first (absent from older Marumados); `asking`: its turn has come and it

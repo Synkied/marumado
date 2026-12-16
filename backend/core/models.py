@@ -439,3 +439,25 @@ class SecurityAlert(models.Model):
 
     def __str__(self):
         return self.title
+
+
+class Character(models.Model):
+    """One of a project's crew: who an agent working there is, its look and its name (core/characters.py)."""
+
+    look = models.CharField(max_length=20)
+    # Given by the owner; empty: the look's own.
+    name = models.CharField(max_length=40, blank=True, default='')
+    project = models.ForeignKey(Project, null=True, blank=True, on_delete=models.CASCADE, related_name='characters')
+    # Outside every project, where it works: "<source>:<folder>".
+    folder = models.CharField(max_length=500, blank=True, default='')
+    # The agent that is it, or was last: `busy` while that one runs.
+    source = models.PositiveIntegerField(default=0)
+    pane_id = models.CharField(max_length=40)
+    busy = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['id']
+
+    def __str__(self):
+        return self.name or self.look

@@ -115,10 +115,6 @@ a.tfact:hover > svg {
   flex: none;
 }
 
-.agent-mark.tfact__pet {
-  padding: var(--sp-1);
-}
-
 .usage.tfact__usage {
   font-size: inherit;
   color: var(--ink-2);

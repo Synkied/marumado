@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { agentHref, agentKey, sourceLabel, sourceOf, sourceQuery } from '../lib/agents'
+import { agentHref, agentKey, nameOf, sourceLabel, sourceOf, sourceQuery, topicBeside } from '../lib/agents'
 import { Icon } from '../components/Icon'
 import { api } from '../lib/api'
 import { useHub } from '../lib/hub'
@@ -87,10 +87,10 @@ export function Question({ agent: a, control, head = true, onAnswered, focused =
       {head && <header className="question__head">
         <span className={`row__lamp${resumed ? "" : " row__lamp--fault"}`} aria-hidden="true" />
         <h3 className="question__title" id={`q-${agentKey(a)}`}>
-          {a.title && a.title !== a.kind ? a.title : a.name || a.kind}
+          {nameOf(a)}
         </h3>
         <span className="question__where">
-          {a.name ? `${a.name} · ` : ''}
+          {topicBeside(a) ? `${topicBeside(a)} · ` : ''}
           {a.kind}
           {a.project && <> · <a href={`#/m/projects/${a.project.id}`}>{a.project.name}</a></>}
           {on ? ` on ${on}` : ''}

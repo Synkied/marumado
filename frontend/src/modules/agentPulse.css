@@ -10,7 +10,7 @@
   text-underline-offset: 0.2em;
 }
 
-/* A lane per agent: its critters, who it is and what it did last, the hour's ribbon, and how its turn goes. Every lane
+/* A lane per agent: its pets, who it is and what it did last, the hour's ribbon, and how its turn goes. Every lane
    shares the same columns, so the strips line up like channels on one chart. */
 .pulse {
   --lane-pets: 76px;
@@ -61,36 +61,14 @@
   margin-left: -14px;
 }
 
-/* Each pet in its round window, sunk into the panel. */
 .lane__pet {
-  display: grid;
-  place-items: center;
-  flex: 0 1 56px;
+  flex: 0 1 58px;
   min-width: 0;
-  padding: 3px;
-  line-height: 0;
   border-radius: 50%;
-  background: var(--ground-raised);
-  box-shadow: var(--shadow-well);
-  --critter-fill: var(--ground-raised);
 }
 
-/* The window's rim takes its pet's light, so a lane's state reads before its words. */
-.lane__pet:has(.critter--working) {
-  box-shadow: var(--shadow-well), 0 0 0 2px var(--moss);
-}
-
-.lane__pet:has(.critter--done) {
-  box-shadow: var(--shadow-well), 0 0 0 2px var(--done);
-}
-
-.lane__pet:has(.critter--blocked) {
-  box-shadow: var(--shadow-well), 0 0 0 2px var(--signal);
-}
-
-.lane__pet .critter {
+.lane__pet .pet {
   width: 100%;
-  height: auto;
 }
 
 .lane__body {
@@ -318,7 +296,7 @@
   background: var(--ink);
 }
 
-/* ---------- the top bar's critters ---------- */
+/* ---------- the top bar's pets ---------- */
 
 .toppets {
   display: flex;
@@ -328,16 +306,10 @@
   border-left: 1px solid var(--rule-soft);
 }
 
-/* The pets in the top bar, each in its small round window. */
+/* The pets in the top bar. */
 .toppets__pet {
-  display: grid;
-  place-items: center;
-  padding: 2px;
-  line-height: 0;
+  display: block;
   border-radius: 50%;
-  background: var(--well);
-  box-shadow: var(--shadow-well);
-  --critter-fill: var(--well);
 }
 
 .toppets__more {

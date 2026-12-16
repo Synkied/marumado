@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ConfirmButton } from '../components/ConfirmButton'
 import { Icon } from '../components/Icon'
-import { agentKey, sourceOf } from '../lib/agents'
+import { agentKey, nameOf, sourceOf } from '../lib/agents'
 import { api } from '../lib/api'
 import { dateTimeInputs, fromInputs, untilLabel, whenLabel } from '../lib/reminders'
 import { useHub } from '../lib/hub'
@@ -31,8 +31,6 @@ function rememberAsk(on: boolean) {
     // private mode: for this visit only
   }
 }
-
-const nameOf = (a: Agent) => a.name || a.kind
 
 export function PlansModal({ agent, onClose }: { agent: Agent | null; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)

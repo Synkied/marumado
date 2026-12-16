@@ -250,7 +250,7 @@ function useSecurityNotifications(data?: SecurityAlerts) {
     if (document.visibilityState === 'visible' && document.hasFocus()) return
     for (const a of data.alerts) {
       if (before.has(a.id) || a.read || a.dismissed || a.severity !== 'high') continue
-      const n = new Notification(`Security: ${a.title}`, {
+      const n = new Notification(`${KIND[a.kind] ?? 'Alert'}: ${a.title}`, {
         body: a.detail,
         tag: `marumado:security:${a.id}`,
       })

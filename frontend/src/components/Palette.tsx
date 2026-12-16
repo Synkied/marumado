@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { agentHref, agentKey, preferredKind, sourceLabel, startAgent, workspaceIn, workspaceLabel } from '../lib/agents'
+import { agentHref, agentKey, nameOf, preferredKind, sourceLabel, startAgent, topicBeside, workspaceIn, workspaceLabel } from '../lib/agents'
 import { api } from '../lib/api'
 import { useHub } from '../lib/hub'
 import { go, moduleHref } from '../lib/route'
@@ -90,8 +90,8 @@ export function Palette({ onClose }: { onClose: () => void }) {
       }
       for (const a of agents?.agents ?? []) {
         const on = sourceLabel(agents, a)
-        if (hit(a.name, a.kind, a.title, a.cwd, on))
-          out.push({ key: `agent:${agentKey(a)}`, icon: 'agent', label: a.title || a.kind, sub: `${a.kind}${on ? ` on ${on}` : ''} · ${a.status}`, run: () => go(agentHref(a)) })
+        if (hit(nameOf(a), a.name, a.kind, a.title, a.cwd, on))
+          out.push({ key: `agent:${agentKey(a)}`, icon: 'agent', label: nameOf(a), sub: `${topicBeside(a) ? `${topicBeside(a)} · ` : ''}${a.kind}${on ? ` on ${on}` : ''} · ${a.status}`, run: () => go(agentHref(a)) })
       }
       for (const p of procs) out.push({ key: `proc:${p.pid}`, icon: 'processes', label: p.name, sub: `Process ${p.pid} · ${p.cpu}% CPU`, run: () => go(moduleHref('processes')) })
       if (hit('add project new')) out.push({ key: 'a:add', icon: 'plus', label: 'Add a project', sub: 'Name, local and live URLs', run: () => go('#/m/projects/new') })

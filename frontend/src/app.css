@@ -1114,40 +1114,17 @@
   margin-top: 0.5em;
 }
 
-/* A pet that needs you: an orange light on its window's rim, wherever the window is (the agents' list and heading,
-   the home lanes, the top bar). */
-.agent-mark:has(.critter--blocked),
-.lane__pet:has(.critter--blocked),
-.toppets__pet:has(.critter--blocked) {
-  position: relative;
-}
-
-.agent-mark:has(.critter--blocked)::after,
-.lane__pet:has(.critter--blocked)::after,
-.toppets__pet:has(.critter--blocked)::after {
-  content: '';
-  position: absolute;
-  top: 4%;
-  right: 4%;
-  width: max(7px, 18%);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: var(--signal);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--signal) 22%, transparent);
-}
-
-/* An agent's critter, beside its name in the list and in its heading: which one it is at a glance, in its round
-   window (丸窓), sunk into the panel. */
+/* An agent's pet, beside its name in the list and in its heading (components/Pet.tsx draws its round window). */
 .agent-mark {
   flex: none;
-  display: grid;
-  place-items: center;
-  padding: 4px;
-  border-radius: 50%;
-  background: var(--well);
-  box-shadow: var(--shadow-well);
-  line-height: 0;
-  --critter-fill: var(--well);
+  display: block;
+}
+
+/* What it is on, quietly after its name. */
+.agent-topic {
+  margin-left: var(--sp-2);
+  font-weight: var(--weight-body);
+  color: var(--ink-2);
 }
 
 .thread > .agent-mark {
@@ -4208,6 +4185,72 @@ details[open] > summary.rstep__line .rstep__title {
 @media (max-width: 640px) {
   .pmodal.kadd {
     max-height: none;
+  }
+}
+
+/* An agent's name and look: its window in the heading opens it. */
+.whois__key {
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.whois__key:focus-visible,
+.whois__look:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.pmodal.whois {
+  height: fit-content;
+}
+
+.whois__now {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--sp-8);
+}
+
+.whois__looks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: var(--sp-2);
+}
+
+.whois__look {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: var(--sp-3);
+  padding: var(--sp-4) var(--sp-2);
+  border: 1px solid transparent;
+  border-radius: var(--radius-lg);
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: 1.25;
+  cursor: pointer;
+}
+
+.whois__look:hover {
+  color: var(--ink);
+  background: var(--well);
+}
+
+.whois__look[aria-pressed='true'] {
+  border-color: var(--ink);
+  color: var(--ink);
+  background: var(--well);
+}
+
+@media (max-width: 640px) {
+  .pmodal.whois {
+    width: 100vw;
+    height: 100dvh;
   }
 }
 

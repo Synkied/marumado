@@ -3,7 +3,7 @@ import { ConfirmButton } from '../components/ConfirmButton'
 import { DotChart } from '../components/DotChart'
 import { Icon } from '../components/Icon'
 import { OpenFolder } from '../components/OpenFolder'
-import { agentHref, agentKey, sourceLabel, sourcesOf } from '../lib/agents'
+import { agentHref, agentKey, nameOf, sourceLabel, sourcesOf, topicBeside } from '../lib/agents'
 import { api, type MachineId } from '../lib/api'
 import { ago, hostOf } from '../lib/format'
 import { commits, pace, PACE_LABEL } from '../lib/growth'
@@ -410,9 +410,9 @@ function Work({ p, focusNew }: { p: Project; focusNew?: boolean }) {
             <li className="row" key={it.key}>
               <span className={`row__lamp${it.agent.status === 'blocked' ? ' row__lamp--fault' : it.agent.status === 'working' ? ' row__lamp--on' : ''}`} role="img" aria-label={agentState(it.agent)} />
               <a className="row__main row__link" href={agentHref(it.agent)}>
-                {it.agent.title && it.agent.title !== it.agent.kind ? it.agent.title : it.agent.name || it.agent.kind}
+                {nameOf(it.agent)}
                 <span className={`row__sub${it.agent.status === 'blocked' ? ' signal-text' : ''}`}>
-                  {agentState(it.agent)} · {it.agent.kind}
+                  {agentState(it.agent)} · {topicBeside(it.agent) ? `${topicBeside(it.agent)} · ` : ''}{it.agent.kind}
                   {sourceLabel(agents, it.agent) ? ` on ${sourceLabel(agents, it.agent)}` : ''} · no task yet
                 </span>
               </a>

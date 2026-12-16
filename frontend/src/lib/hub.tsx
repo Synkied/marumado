@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { agentHref, agentKey, sourceLabel, sourceOf, sourceQuery } from './agents'
+import { agentHref, agentKey, nameOf, sourceLabel, sourceOf, sourceQuery } from './agents'
 import { api, ApiError } from './api'
 import { daysSince, PUSH_GRACE_DAYS } from './growth'
 import type { MachineId } from './api'
@@ -171,7 +171,7 @@ function deriveAlerts(system?: System, history: HistoryPoint[] = [], projects?: 
     if (a.status === 'blocked') {
       const where = a.cwd.split('/').filter(Boolean).pop() || a.cwd
       const on = sourceLabel(agents, a)
-      out.push({ id: `agent:${agentKey(a)}`, module: 'agents', title: `${a.name || a.kind} in ${where}${on ? ` on ${on}` : ''} is waiting for you`, detail: a.title || 'Open the question and choose a response', href: agentHref(a) })
+      out.push({ id: `agent:${agentKey(a)}`, module: 'agents', title: `${nameOf(a)} in ${where}${on ? ` on ${on}` : ''} is waiting for you`, detail: a.title || 'Open the question and choose a response', href: agentHref(a) })
     }
   }
   // With one source, an unreachable Herdr is the Agents module being off, not an alarm. With several, one that drops is news.

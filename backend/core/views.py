@@ -14,7 +14,7 @@ import re
 import httpx
 import psutil
 
-from . import auth, checks, daily, discovery, drops, files, herdr, land, machines, monitor, opener, overview, places, plans, pulse, recap, reminders, rhythm, security, tasks, transcripts, watch, weather
+from . import auth, characters, checks, daily, discovery, drops, files, herdr, land, machines, monitor, opener, overview, places, plans, pulse, recap, reminders, rhythm, security, tasks, transcripts, watch, weather
 from .models import AgentSource, Machine, Pin, Plan, Project, Reminder, RhythmEdit, ScanRoot, Skill, Task, UptimeCheck
 from .serializers import AgentSourceSerializer, MachineSerializer, PlanSerializer, ProjectSerializer, SkillSerializer, TaskEventSerializer, TaskSerializer, UptimeCheckSerializer
 
@@ -1078,6 +1078,7 @@ def agents(request):
     for a in data['agents']:
         p = projects.get(id(a))
         a['project'] = {'id': p.id, 'name': p.name} if p else None
+    characters.give(data, {key: p.id for key, p in projects.items()})
     # The plans' steps waiting for each agent, next first; `asking`: its turn has come, it waits for the owner's go.
     queued = plans.queued_for_agents()
     for a in data['agents']:
@@ -1100,6 +1101,19 @@ def _projects_of(listed: list[dict]) -> dict[int, Project]:
         if p := discovery.project_anywhere(herdr.folder_here(a['cwd'], src) if src else a['cwd'], projects):
             out[id(a)] = p
     return out
+
+
+@api_view(['PATCH'])
+def agent_character(request, pane_id: str):
+    """{name?, look?, source}: rename an agent, or change what it is drawn as (core/characters.py). An empty name goes back to
+    the look's own. Its project remembers it."""
+    try:
+        changed = characters.change(_agent_source(request).id, pane_id, request.data.get('name'), request.data.get('look'))
+    except LookupError as exc:
+        return Response({'detail': str(exc)}, status=404)
+    except ValueError as exc:
+        return Response({'detail': str(exc)}, status=400)
+    return Response(characters.shown(changed))
 
 
 @api_view(['POST'])

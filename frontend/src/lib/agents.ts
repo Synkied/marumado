@@ -32,8 +32,18 @@ export const STATE_WORDS: Record<AgentStatus, string> = {
   unknown: 'state unknown',
 }
 
-/** What to call an agent: what its terminal title says it is doing, else its name. */
-export const nameOf = (a: Agent) => (a.title && a.title !== a.kind ? a.title : a.name || a.kind)
+/** What an agent's terminal title says it is on; '' when it only says what runs there. */
+export function topicOf(a: Agent): string {
+  const t = a.title.trim()
+  return [a.kind.toLowerCase(), 'claude code'].includes(t.toLowerCase()) ? '' : t
+}
+
+/** What to call an agent: its character's name; without one (a plain terminal), what its title says, else its name in
+    Herdr. */
+export const nameOf = (a: Agent) => a.character?.name || topicOf(a) || a.name || a.kind
+
+/** What it is on, to say beside its name; '' when the name already says it. */
+export const topicBeside = (a: Agent) => (topicOf(a) === nameOf(a) ? '' : topicOf(a))
 
 /** The query string that sends an API call to the agent's source. */
 export const sourceQuery = (source: number) => `source=${source}`

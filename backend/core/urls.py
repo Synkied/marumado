@@ -60,6 +60,7 @@ urlpatterns = [
     path('agents/trace', views.agent_trace),
     path('agents/pulse', views.agent_pulse),
     path('agents/pins', views.agent_pins),
+    path('agents/<str:pane_id>/character', views.agent_character),
     path('agents/<str:pane_id>/launch', views.agent_launch),
     path('agents/<str:pane_id>/task', views.agent_task),
     path('agents/<str:pane_id>/queue', views.agent_queue),

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { Critter } from '../components/Critter'
+import { Pet } from '../components/Pet'
 import { Icon } from '../components/Icon'
 import { Terminal } from '../components/Terminal'
 import { agentHref, agentKey, nameOf, sourceLabel, sourceOf, STATE_WORDS } from '../lib/agents'
@@ -35,7 +35,7 @@ function useFolded(): [boolean, () => void] {
   return [folded, toggle]
 }
 
-/** Where each critter stands, by agent: set by hand, never by state, so an agent is always found in the same place.
+/** Where each pet stands, by agent: set by hand, never by state, so an agent is always found in the same place.
     A new agent joins at the end. Remembered per browser. */
 function useOrder(keys: string[]): [string[], (next: string[]) => void] {
   const [order, setOrder] = useState<string[]>(() => {
@@ -66,7 +66,7 @@ function useOrder(keys: string[]): [string[], (next: string[]) => void] {
   return [[...order, ...fresh], save]
 }
 
-/** What one agent is up to, opened from its critter: who it is, its live terminal (typed into when the terminal is
+/** What one agent is up to, opened from its pet: who it is, its live terminal (typed into when the terminal is
     in control mode), and the answer keys when it is waiting on you. Not modal: Escape outside the terminal or a click
     elsewhere puts it away. */
 function AgentCard({ agent: a, control, onClose }: { agent: Agent; control: boolean; onClose: () => void }) {
@@ -96,7 +96,7 @@ function AgentCard({ agent: a, control, onClose }: { agent: Agent; control: bool
   return (
     <section className={`dock__card${waiting ? ' is-fault' : ' dock__card--term'}`} ref={ref} tabIndex={-1} role="dialog" aria-labelledby="dock-card-title">
       <header className="dock__card-head">
-        <Critter seed={agentKey(a)} status={a.status} size={60} />
+        <Pet agent={a} size={60} />
         <div className="dock__card-who">
           <h2 className="dock__card-title" id="dock-card-title">
             {nameOf(a)}
@@ -152,7 +152,7 @@ function AgentCard({ agent: a, control, onClose }: { agent: Agent; control: bool
   )
 }
 
-/** Every agent that is running, from every source, as a critter in the bottom corner of every page, each in the place
+/** Every agent that is running, from every source, as a pet in the bottom corner of every page, each in the place
     you gave it (drag it, or Alt+arrow keys). One that needs you lifts off the line in orange; choosing one opens
     its card. Folded, only those that need you stay out.
     Not shown since the desktop app's tray (desktop/) took its place; kept for now. */
@@ -161,12 +161,12 @@ export function AgentDock() {
   const [folded, toggleFold] = useFolded()
   const [open, setOpen] = useState<string | null>(null)
   const control = (agents?.terminal ?? 'control') === 'control'
-  // As many critters as fit a phone's width, more on a desk.
+  // As many pets as fit a phone's width, more on a desk.
   const max = useIsNarrow() ? 5 : 8
 
   const live = useMemo(() => (agents?.available ? agents.agents : []).filter((a) => a.kind !== 'terminal'), [agents])
   const [order, setOrder] = useOrder(live.map(agentKey))
-  // While a critter is dragged, the order it would land in.
+  // While a pet is dragged, the order it would land in.
   const [dragged, setDragged] = useState<{ key: string; order: string[] } | null>(null)
   const pets = useRef<HTMLUListElement>(null)
   const grab = useRef<{ key: string; x: number; y: number; moved: boolean } | null>(null)
@@ -180,7 +180,7 @@ export function AgentDock() {
   const hidden = (folded ? waiting : all).slice(max)
   const current = all.find((a) => agentKey(a) === open)
 
-  /** The full order with the critters on show rearranged as `visible`; the hidden ones keep their places. */
+  /** The full order with the pets on show rearranged as `visible`; the hidden ones keep their places. */
   const reorder = (visible: string[]) => {
     const on = new Set(visible)
     const queue = [...visible]
@@ -195,7 +195,7 @@ export function AgentDock() {
     setOrder(reorder(visible))
   }
 
-  // Dragging a critter: past a few pixels it follows the pointer along the line, landing where it's let go.
+  // Dragging a pet: past a few pixels it follows the pointer along the line, landing where it's let go.
   const onGrab = (e: ReactPointerEvent, key: string) => {
     if (e.button !== 0) return
     dropped.current = false
@@ -272,7 +272,7 @@ export function AgentDock() {
                     setOpen(open === key ? null : key)
                   }}
                 >
-                  <Critter seed={key} status={a.status} size={52} />
+                  <Pet agent={a} size={52} />
                 </button>
               </li>
             )

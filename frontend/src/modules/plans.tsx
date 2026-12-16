@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import { ConfirmButton } from '../components/ConfirmButton'
 import { Icon } from '../components/Icon'
 import { UsageLine } from '../components/UsageLine'
-import { agentKey, parseAgentRef, sourceLabel } from '../lib/agents'
+import { agentKey, nameOf, parseAgentRef, sourceLabel } from '../lib/agents'
 import { api } from '../lib/api'
 import { ago } from '../lib/format'
 import { useHub } from '../lib/hub'
@@ -950,7 +950,7 @@ function Lanes({ rows, agents, asking }: { rows: Task[][]; agents?: Agents; aski
     const last = [...steps].reverse().find((s) => s.lane === lane && s.t.pane_id)
     if (!last) return 'new agent'
     const live = agents?.agents.find((a) => agentKey(a) === `${last.t.agent_source}/${last.t.pane_id}`)
-    return last.t.agent_name || live?.name || last.t.agent_kind || 'agent'
+    return (live && nameOf(live)) || last.t.agent_name || last.t.agent_kind || 'agent'
   }
 
   return (
@@ -1291,7 +1291,7 @@ function StepCard({ t, above, alone, first, last, inRow, agents, busy, asking, h
     t.runner === 'agent'
       ? (() => {
           const a = open.find((x) => agentKey(x) === `${t.want_source}/${t.want_pane}`)
-          return a ? `on ${a.name || a.kind}` : 'on an agent that was closed'
+          return a ? `on ${nameOf(a)}` : 'on an agent that was closed'
         })()
       : t.runner === 'new' || !above
         ? `a new agent${inRow > 1 ? ', in its own worktree' : ''}`
@@ -1375,7 +1375,7 @@ function StepCard({ t, above, alone, first, last, inRow, agents, busy, asking, h
             const on = agents ? sourceLabel(agents, a) : ''
             return (
               <option key={agentKey(a)} value={`agent:${agentKey(a)}`}>
-                {a.name || a.kind} · {a.kind}
+                {nameOf(a)} · {a.kind}
                 {on ? ` on ${on}` : ''}
               </option>
             )

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { agentHref, agentKey, sourceLabel, sourceQuery, STATE_WORDS } from '../lib/agents'
+import { agentHref, agentKey, nameOf, sourceLabel, sourceQuery, STATE_WORDS, topicBeside } from '../lib/agents'
 import { api, ApiError } from '../lib/api'
 import { desktop, desktopLogIn } from '../lib/desktop'
 import { usePoll } from '../lib/usePoll'
@@ -36,11 +36,6 @@ function working(ms: number): string {
   if (m < 1) return 'working, just now'
   if (m < 60) return `working ${m} min`
   return `working ${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`
-}
-
-const doing = (a: Agent) => {
-  const t = a.title.trim()
-  return !t || t.toLowerCase() === a.kind.toLowerCase() || t.toLowerCase() === 'claude code' ? '' : t
 }
 
 function summary(agents: Agent[]): string {
@@ -158,11 +153,11 @@ export function AgentCard() {
               <button type="button" className={`acard__agent${a.status === 'blocked' ? ' is-blocked' : ''}`} onClick={() => open(agentHref(a))}>
                 <span className="acard__top">
                   <span className={`row__lamp${lamp}`} aria-hidden="true" />
-                  <span className="acard__name">{a.name || a.kind}</span>
+                  <span className="acard__name">{nameOf(a)}</span>
                   <span className="acard__kind">{a.kind}</span>
                   <span className="acard__state">{state}</span>
                 </span>
-                {(doing(a) || a.status === 'working') && <span className="acard__doing">{doing(a) || 'working'}</span>}
+                {(topicBeside(a) || a.status === 'working') && <span className="acard__doing">{topicBeside(a) || 'working'}</span>}
                 <span className="acard__where">{place}</span>
                 {next && (
                   <span className="acard__where">

@@ -1,5 +1,5 @@
-import { Critter } from '../components/Critter'
-import { agentActionHref, agentKey, nameOf, sourceLabel, STATE_WORDS } from '../lib/agents'
+import { Pet } from '../components/Pet'
+import { agentActionHref, agentKey, nameOf, sourceLabel, STATE_WORDS, topicBeside } from '../lib/agents'
 import { ago, dollars, duration, tokens } from '../lib/format'
 import { useHub } from '../lib/hub'
 import type { Agent, Pulse, PulseFolder } from '../lib/types'
@@ -13,9 +13,9 @@ const TOP_PETS = 4
 
 const live = (agents: ReturnType<typeof useHub>['agents']) => (agents?.available ? agents.agents : []).filter((a) => a.kind !== 'terminal')
 const rank = (a: Agent) => (a.status === 'blocked' ? 0 : a.status === 'working' ? 1 : 2)
-const label = (a: Agent) => `${nameOf(a)}, ${a.kind}${a.project ? ` in ${a.project.name}` : ''}: ${STATE_WORDS[a.status]}`
+const label = (a: Agent) => `${nameOf(a)}, ${a.kind}${a.project ? ` in ${a.project.name}` : ''}: ${STATE_WORDS[a.status]}${topicBeside(a) ? ` · ${topicBeside(a)}` : ''}`
 
-/** The running agents as critters in the top bar, the ones that need you or are at work first, four at most; each
+/** The running agents as pets in the top bar, the ones that need you or are at work first, four at most; each
     opens its agent, and the rest are one click away on the Agents page. */
 export function TopPets() {
   const { agents } = useHub()
@@ -27,7 +27,7 @@ export function TopPets() {
     <span className="toppets">
       {all.slice(0, TOP_PETS).map((a) => (
         <a key={agentKey(a)} className={`toppets__pet${a.status === 'blocked' ? ' is-fault' : ''}`} href={agentActionHref(a)} title={label(a)}>
-          <Critter seed={agentKey(a)} status={a.status} size={42} />
+          <Pet agent={a} size={46} />
           <span className="sr-only">{label(a)}</span>
         </a>
       ))}
@@ -80,7 +80,7 @@ function laneOf(agents: Agent[], folder: PulseFolder | undefined, now: number): 
 /** Home: what each agent has been doing, minute by minute over the last hour (reading, editing, running, thinking,
     and when you wrote to it), what it did last, and how its turn is going: how long it has been at it or waiting,
     the files it changed and the steps that failed since you last wrote. Agents of one kind in one folder share a
-    lane, since their records can't be told apart. Every critter, and every lane, opens its agent. */
+    lane, since their records can't be told apart. Every pet, and every lane, opens its agent. */
 export function AgentsAtWork() {
   const { agents } = useHub()
   const every = live(agents)
@@ -175,6 +175,7 @@ function LaneRow({ lane: l, peak, pending, now }: { lane: Lane; peak: number; pe
           ? 'reading its record…'
           : 'nothing done in the last day'
   const names = l.agents.map(nameOf).join(', ')
+  const topic = l.agents.length === 1 ? topicBeside(first) : ''
 
   // The turn: at it since you last wrote while it works; otherwise, how long since its last step.
   const turn = f?.turn
@@ -188,7 +189,7 @@ function LaneRow({ lane: l, peak, pending, now }: { lane: Lane; peak: number; pe
       <span className="lane__pets">
         {l.agents.slice(0, 3).map((a) => (
           <a key={agentKey(a)} className="lane__pet" href={agentActionHref(a)} title={label(a)}>
-            <Critter seed={agentKey(a)} status={a.status} size={50} />
+            <Pet agent={a} size={58} />
             <span className="sr-only">{label(a)}</span>
           </a>
         ))}
@@ -199,7 +200,10 @@ function LaneRow({ lane: l, peak, pending, now }: { lane: Lane; peak: number; pe
         aria-label={`${names}: ${STATE_WORDS[status]}, ${headline}.${turn ? ` Since you last wrote: ${tally}, ${turn.failed} failed.` : ''} ${doing}`}
       >
         <span className="lane__who">
-          <span className="lane__name">{names}</span>
+          <span className="lane__name">
+            {names}
+            {topic && <span className="agent-topic"> {topic}</span>}
+          </span>
           <span className="lane__where">
             <span className={fault ? 'signal-text' : undefined}>{STATE_WORDS[status]}</span> · {where}
           </span>

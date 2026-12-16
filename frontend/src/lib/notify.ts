@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { agentHref, agentKey, sourceLabel } from './agents'
+import { agentHref, agentKey, nameOf, sourceLabel, topicBeside } from './agents'
 import { inDesktop } from './desktop'
 import { useHub } from './hub'
 import { go } from './route'
-import type { Agent, AgentStatus } from './types'
+import type { AgentStatus } from './types'
 
 const KEY = 'marumado.notify'
 const BASE_TITLE = document.title
@@ -40,8 +40,6 @@ export function useNotifyPreference(): [boolean, (on: boolean) => Promise<void>]
   return [on, set]
 }
 
-const label = (a: Agent) => (a.title && a.title !== a.kind ? a.title : a.name || a.kind)
-
 /** Calls you back when you're looking elsewhere: the tab's title counts the agents waiting on you, and (if turned on)
     a notification says when one starts waiting or finishes its turn. Mounted once, under the hub. */
 export function useAgentCallbacks() {
@@ -71,8 +69,8 @@ export function useAgentCallbacks() {
       if (!blocked && !finished) continue
       const source = sourceLabel(agents, a)
       const where = `${a.project?.name ?? a.cwd.split('/').filter(Boolean).pop() ?? ''}${source ? ` on ${source}` : ''}`
-      const n = new Notification(blocked ? `${a.name || a.kind} needs you` : `${a.name || a.kind} finished`, {
-        body: `${label(a)}${where ? ` · ${where}` : ''}`,
+      const n = new Notification(blocked ? `${nameOf(a)} needs you` : `${nameOf(a)} finished`, {
+        body: [topicBeside(a), where].filter(Boolean).join(' · '),
         tag: `marumado:${agentKey(a)}`,
       })
       n.onclick = () => {

@@ -1,0 +1,160 @@
+/* An agent, drawn as something from the kitchen (kitchen.tsx) in its round window (丸窓). The window's rim is the light
+   of its state: green at work, orange when it needs you, blue when done, a hairline at rest, dashed when unknown. */
+
+.pet {
+  --k-cream: #f6f4ee;
+  --k-cream-2: #d6d1c5;
+  --k-ink: #34322f;
+  --k-ink-2: #5d5952;
+  --k-stone: #a39e92;
+  --k-stone-2: #827d72;
+  --k-wood: #b48a5e;
+  --k-wood-2: #8d6844;
+  --k-walnut: #6f4f38;
+  --k-walnut-2: #543a29;
+  --k-oak: #d3b387;
+  --k-oak-2: #b08f63;
+  --k-glass: #eceff0;
+  --k-steam: #fbf8f1;
+  --pet-rim: var(--rule);
+  --pet-rim-width: calc(var(--pet) * 0.047);
+  position: relative;
+  display: block;
+  flex: none;
+  width: var(--pet);
+  max-width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  background: color-mix(in oklab, var(--well) 91%, var(--ink));
+  line-height: 0;
+}
+
+.pet::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: var(--pet-rim-width) solid var(--pet-rim);
+  border-radius: 50%;
+}
+
+.pet__body,
+.pet__drawing {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.pet--working {
+  --pet-rim: var(--moss);
+}
+
+.pet--blocked {
+  --pet-rim: var(--signal);
+}
+
+.pet--done {
+  --pet-rim: var(--done);
+}
+
+.pet--idle {
+  --pet-rim-width: 1px;
+}
+
+.pet--idle .pet__drawing {
+  opacity: 0.74;
+}
+
+.pet--unknown {
+  --pet-rim: var(--pen-off);
+  --pet-rim-width: max(1px, calc(var(--pet) * 0.03));
+}
+
+.pet--unknown::after {
+  border-style: dashed;
+}
+
+.pet--unknown .pet__drawing {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+
+:root[data-scheme='dark'] .pet {
+  --k-ink: #141412;
+  --k-steam: #d6d1c5;
+  --k-glass: #c9ced0;
+  background: color-mix(in oklab, var(--well) 84%, var(--ink));
+}
+
+/* Put away in the dark, iron and lacquer would sink into the window. */
+:root[data-scheme='dark'] .pet--idle {
+  --k-ink: #77736a;
+  --k-ink-2: #918c81;
+  --k-walnut: #8f6b50;
+  --k-walnut-2: #7a5841;
+}
+
+/* ---------- a change of state, once ----------
+   When an agent's state changes, it reacts for under a second, then holds its new pose: no loops, so nothing repaints
+   while nothing happens. Only transforms, on an HTML wrapper the compositor moves: WebKitGTK redraws an SVG whose parts
+   move. The only bounce in Marumado, and only here. prefers-reduced-motion zeroes these (index.css), leaving the pose. */
+
+.pet__body {
+  transform-origin: 50% 88%;
+}
+
+.pet--hop .pet__body {
+  animation: pet-hop 720ms var(--ease) 1;
+}
+
+.pet--startle .pet__body {
+  animation: pet-startle 560ms ease-out 1;
+}
+
+.pet--stretch .pet__body {
+  animation: pet-stretch 620ms var(--ease) 1;
+}
+
+.pet--settle .pet__body {
+  animation: pet-settle 900ms var(--ease) 1;
+}
+
+/* Up, a squash on landing, and still. */
+@keyframes pet-hop {
+  18% {
+    transform: translateY(2%) scale(1.06, 0.92);
+  }
+  42% {
+    transform: translateY(-13%) scale(0.96, 1.05);
+  }
+  70% {
+    transform: translateY(0) scale(1.05, 0.95);
+  }
+}
+
+/* A quick shake of surprise. */
+@keyframes pet-startle {
+  20% {
+    transform: rotate(-7deg);
+  }
+  45% {
+    transform: rotate(6deg);
+  }
+  70% {
+    transform: rotate(-3deg);
+  }
+}
+
+/* Taller for a moment, as if sitting up. */
+@keyframes pet-stretch {
+  35% {
+    transform: scale(0.95, 1.09);
+  }
+}
+
+/* Sinks a little, as if lying down. */
+@keyframes pet-settle {
+  45% {
+    transform: scale(1.05, 0.93);
+  }
+}

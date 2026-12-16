@@ -6,6 +6,7 @@ import type { ModuleId } from '../lib/hub'
 import { VIEW_OF } from '../lib/route'
 import { TIME_ZONE, useHub } from '../lib/hub'
 import { usePoll } from '../lib/usePoll'
+import { nameOf } from '../lib/agents'
 import { useMachines } from '../lib/machines'
 import { usageDays } from '../lib/usageDays'
 
@@ -191,9 +192,9 @@ export function useSummaries(): Record<ModuleId, Summary | null> {
           quiet: !working.length && !blocked.length,
           busy: working.length > 0,
           subject: blocked.length
-            ? `${names(blocked.map((a) => a.name || a.kind))} · needs you`
+            ? `${names(blocked.map(nameOf))} · needs you`
             : working.length
-              ? `${names(working.map((a) => a.name || a.kind))} · working`
+              ? `${names(working.map(nameOf))} · working`
               : live.length
                 ? 'all resting'
                 : undefined,

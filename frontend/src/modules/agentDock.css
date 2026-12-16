@@ -1,4 +1,4 @@
-/* ---------- the agent dock: every running agent as a critter, in the corner of every page ---------- */
+/* ---------- the agent dock: every running agent as a pet, in the corner of every page ---------- */
 
 .dock {
   position: fixed;
@@ -17,7 +17,7 @@
   pointer-events: auto;
 }
 
-/* A small panel the critters stand on, with the line they stand on. */
+/* A small panel the pets stand on, with the line they stand on. */
 .dock__plate {
   position: relative;
   display: flex;
@@ -33,7 +33,7 @@
   position: absolute;
   left: var(--sp-4);
   right: var(--sp-4);
-  /* the critters' ground: 42 of their 48, drawn at 52 */
+  /* the pets' ground: 42 of their 48, drawn at 52 */
   top: calc(var(--sp-3) + 45.5px);
   height: 1px;
   background: var(--rule);
@@ -65,16 +65,16 @@
   cursor: pointer;
 }
 
-.dock__pet .critter {
+.dock__pet .pet {
   transition: transform var(--dur-quick) var(--ease);
 }
 
-.dock__pet:hover .critter,
-.dock__pet[aria-expanded='true'] .critter {
+.dock__pet:hover .pet,
+.dock__pet[aria-expanded='true'] .pet {
   transform: translateY(-2px);
 }
 
-/* A critter is moved by dragging it along the line; on a touch screen too, so the finger doesn't scroll the page. */
+/* A pet is moved by dragging it along the line; on a touch screen too, so the finger doesn't scroll the page. */
 .dock__pet {
   touch-action: none;
   user-select: none;
@@ -85,7 +85,7 @@
   cursor: grabbing;
 }
 
-.dock__pet.is-dragged .critter {
+.dock__pet.is-dragged .pet {
   transform: translateY(-6px);
 }
 
@@ -287,10 +287,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--sp-4);
-}
-
-.critter--done .critter__check {
-  stroke: var(--done);
 }
 
 /* The corner is kept clear for the dock: the pages scroll their ends out from under it. */

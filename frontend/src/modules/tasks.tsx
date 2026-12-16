@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ConfirmButton } from '../components/ConfirmButton'
-import { Critter } from '../components/Critter'
+import { Pet } from '../components/Pet'
 import { Icon } from '../components/Icon'
 import { MoreMenu } from '../components/MoreMenu'
-import { agentHref, agentKey, parseAgentRef, sourceLabel, sourceOf } from '../lib/agents'
+import { agentHref, agentKey, nameOf, parseAgentRef, sourceLabel, sourceOf } from '../lib/agents'
 import { api } from '../lib/api'
 import { ago } from '../lib/format'
 import { useHub } from '../lib/hub'
@@ -1056,9 +1056,10 @@ function TaskDetailView({ task, refresh, back, view }: { task: TaskDetail; refre
       {!task.live && <span className="tfact__quiet"> · no longer followed</span>}
     </>
   )
-  const pet = task.pane_id && (
+  // Who it was is only known while its agent is open: afterwards its project's next agent may be the same character.
+  const pet = live && live.kind !== 'terminal' && (
     <span className="agent-mark tfact__pet">
-      <Critter seed={agentKey({ source: task.agent_source, pane_id: task.pane_id })} status={live?.status ?? (task.agent_state || 'unknown')} size={20} />
+      <Pet agent={live} size={26} />
     </span>
   )
   // Done-only moves and the ones that end something, kept out of the bar. Each that can't be undone asks twice.
@@ -1397,7 +1398,7 @@ function useAgentPick(project: Project | undefined) {
                 const on = sourceLabel(agents, a)
                 return (
                   <option key={agentKey(a)} value={agentKey(a)} disabled={a.status === 'working' || a.status === 'blocked'}>
-                    {a.name || a.kind} · {a.kind}
+                    {nameOf(a)} · {a.kind}
                     {on ? ` on ${on}` : ''} · {a.cwd.split('/').filter(Boolean).pop() || a.cwd} · {a.status === 'working' ? 'busy' : a.status === 'blocked' ? 'waiting on you' : 'ready'}
                   </option>
                 )

@@ -1,15 +1,16 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { CharacterKey } from './agentCharacter'
 import { AgentChangesModal } from './agentChanges'
 import { Terminal } from '../components/Terminal'
 import { ConfirmButton } from '../components/ConfirmButton'
 import { DotChart } from '../components/DotChart'
 import { CountBadge } from '../components/CountBadge'
-import { Critter } from '../components/Critter'
+import { Pet } from '../components/Pet'
 import { MoreMenu } from '../components/MoreMenu'
 import { SecurityAlertList } from '../components/AlertTray'
 import { Icon } from '../components/Icon'
 import { Meter } from '../components/Meter'
-import { agentHref, agentKey, CHAT_KINDS, findWorkspace, parseAgentRef, sourceLabel, sourceOf, sourceQuery, sourcesOf, STATE_WORDS, useWorkspace, workspaceLabel } from '../lib/agents'
+import { agentHref, agentKey, CHAT_KINDS, findWorkspace, nameOf, parseAgentRef, sourceLabel, sourceOf, sourceQuery, sourcesOf, STATE_WORDS, topicBeside, topicOf, useWorkspace, workspaceLabel } from '../lib/agents'
 import { api } from '../lib/api'
 import { bytes, duration, rate } from '../lib/format'
 import { useHub } from '../lib/hub'
@@ -755,8 +756,6 @@ function NewTerminal({ source, sourceName, workspace }: { source: number; source
   )
 }
 
-const agentLabel = (a: Agent) => (a.title && a.title !== a.kind ? a.title : a.name || a.kind)
-
 const lampOf = (a: Agent) =>
   a.status === 'blocked' ? ' row__lamp--fault' : a.status === 'working' ? ' row__lamp--on' : a.status === 'done' ? ' row__lamp--done' : ''
 
@@ -801,12 +800,12 @@ const lately = (ms: number) => {
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
-/** Which agent it is and how it is: its critter, the same as in the top bar and the dock (a plain terminal, its lamp). */
+/** Which agent it is and how it is: its pet, the same as in the top bar and on home (a plain terminal, its lamp). */
 function AgentMark({ agent: a, label, size }: { agent: Agent; label: string; size: number }) {
   if (a.kind === 'terminal') return <span className={`row__lamp${lampOf(a)}`} role="img" aria-label={label} />
   return (
     <span className="agent-mark" role="img" aria-label={label}>
-      <Critter seed={agentKey(a)} status={a.status} size={size} />
+      <Pet agent={a} size={size} />
     </span>
   )
 }
@@ -819,18 +818,26 @@ function AgentKind({ agent: a }: { agent: Agent }) {
   return a.kind === 'terminal' ? null : <span className="agent-kind">{a.kind}</span>
 }
 
+/** What an agent is on, quietly, after its name. */
+function Topic({ agent: a }: { agent: Agent }) {
+  const topic = topicBeside(a)
+  return topic ? <span className="agent-topic"> {topic}</span> : null
+}
+
 /** An agent in the side list, as a conversation in a chat app, in two lines: its name, how long since its last step and
-    what it is (claude, codex…), at the row's end, then where it works and what it is on. The whole row opens it. */
+    what it is (claude, codex…), at the row's end, then where it works and what it is on (its last step, when its title
+    doesn't say). The whole row opens it. */
 function AgentRow({ agent: a, active, place, doing, control, closeError, onClose }: { agent: Agent; active: boolean; place: string; doing?: Doing; control: boolean; closeError?: string; onClose: () => void }) {
   const queued = a.queued?.length ?? 0
   const fault = a.status === 'blocked'
   const state = capital(STATE_WORDS[a.status])
+  const on = topicBeside(a) || doing?.title
   const link = (
-    <a className={`thread${active ? ' is-active' : ''}${fault ? ' is-fault' : ''}`} href={agentHref(a)} aria-current={active ? 'page' : undefined} title={`${agentLabel(a)} · ${a.kind}`}>
-      <AgentMark agent={a} label={state} size={30} />
+    <a className={`thread${active ? ' is-active' : ''}${fault ? ' is-fault' : ''}`} href={agentHref(a)} aria-current={active ? 'page' : undefined} title={[nameOf(a), topicBeside(a), a.kind].filter(Boolean).join(' · ')}>
+      <AgentMark agent={a} label={state} size={38} />
       <span className="thread__main">
         <span className="thread__top">
-          <span className="thread__name">{agentLabel(a)}</span>
+          <span className="thread__name">{nameOf(a)}</span>
           {doing && (
             <time className="thread__ago" dateTime={new Date(doing.t).toISOString()} title={`Last step at ${new Date(doing.t).toLocaleString()}`}>
               {lately(doing.t)}
@@ -842,10 +849,10 @@ function AgentRow({ agent: a, active, place, doing, control, closeError, onClose
           <span className="thread__where">{a.project ? a.project.name : <Secret label="Folder">{place}</Secret>}</span>
           {' · '}
           {(fault || !doing || a.status !== 'working') && <span className={fault ? 'signal-text' : undefined}>{fault ? 'Needs you' : state}</span>}
-          {doing && (
+          {on && (
             <>
-              {(fault || a.status !== 'working') && ' · '}
-              <Secret label="Step">{doing.title}</Secret>
+              {(fault || !doing || a.status !== 'working') && ' · '}
+              <Secret label={topicBeside(a) ? 'Topic' : 'Step'}>{on}</Secret>
             </>
           )}
           {queued > 0 && ` · ${queued} queued`}
@@ -862,10 +869,10 @@ function AgentRow({ agent: a, active, place, doing, control, closeError, onClose
         className="thread__close"
         confirmLabel="Close?"
         onConfirm={onClose}
-        title={closeError ? `Couldn't close it: ${closeError}` : `Close ${agentLabel(a)}: ends its pane in Herdr${a.kind === 'terminal' ? '' : `, and ${what} with it`}`}
+        title={closeError ? `Couldn't close it: ${closeError}` : `Close ${nameOf(a)}: ends its pane in Herdr${a.kind === 'terminal' ? '' : `, and ${what} with it`}`}
       >
         <Icon name="close" size={14} />
-        <span className="sr-only">Close {agentLabel(a)}</span>
+        <span className="sr-only">Close {nameOf(a)}</span>
       </ConfirmButton>
     </div>
   )
@@ -949,7 +956,7 @@ function AgentTask({ agent: a, projectId }: { agent: Agent; projectId: number | 
     setBusy(true)
     setError('')
     try {
-      const title = a.title && a.title !== a.kind ? a.title : `${a.name || a.kind}'s work`
+      const title = topicOf(a) || `${nameOf(a)}'s work`
       const made = await api<{ id: number }>('tasks', { method: 'POST', json: { title: title.slice(0, 200), project: projectId } })
       await api(`tasks/${made.id}/follow`, { method: 'POST', json: { pane_id: a.pane_id, source: sourceOf(a) } })
       refreshTasks()
@@ -1210,7 +1217,7 @@ function AgentsSheet({ sub }: { sub?: string }) {
     } catch (err) {
       const why = err instanceof Error ? err.message : 'Herdr gave no reason.'
       setRowErrors((all) => ({ ...all, [key]: why }))
-      setCloseError(`Couldn't close ${agentLabel(a)}: ${why}`)
+      setCloseError(`Couldn't close ${nameOf(a)}: ${why}`)
     }
   }
   // Quit the agent, keeping its pane: its shell is back, and the page shows the terminal. Busy or asking, Esc first,
@@ -1333,7 +1340,7 @@ function AgentsSheet({ sub }: { sub?: string }) {
                   <span className="thread__main">
                     <span className="thread__name">{step.title}</span>
                     <span className="thread__doing">
-                      <span className="signal-text">Waits for your go</span> · {a ? `next for ${a.name || a.kind}` : 'starts a new agent'}
+                      <span className="signal-text">Waits for your go</span> · {a ? `next for ${nameOf(a)}` : 'starts a new agent'}
                     </span>
                   </span>
                 </a>
@@ -1365,12 +1372,13 @@ function AgentsSheet({ sub }: { sub?: string }) {
                   <span className="sr-only">All agents{elsewhere ? `, ${elsewhere} more need you` : ''}</span>
                 </a>
               )}
-              <AgentMark agent={current} label={current.status} size={30} />
+              {current.kind === 'terminal' ? <AgentMark agent={current} label={current.status} size={38} /> : <CharacterKey agent={current} label={STATE_WORDS[current.status]} size={38} key={agentKey(current)} />}
               <h3
                 className="agent-head__title"
-                title={`${agentLabel(current)}: ${current.name ? `${current.name} · ` : ''}${current.kind}${current.workspace ? ` · ${current.workspace}` : ''} · ${current.pane_id}`}
+                title={`${[nameOf(current), topicBeside(current)].filter(Boolean).join(' · ')}: ${current.name ? `${current.name} · ` : ''}${current.kind}${current.workspace ? ` · ${current.workspace}` : ''} · ${current.pane_id}`}
               >
-                {agentLabel(current)}
+                {nameOf(current)}
+                <Topic agent={current} />
               </h3>
               <AgentKind agent={current} />
               <span className={`agent-head__state${current.status === 'blocked' ? ' signal-text' : ''}`}>{AGENT_STATE[current.status]}</span>
@@ -1398,7 +1406,7 @@ function AgentsSheet({ sub }: { sub?: string }) {
                     className={`tool tool--bell${currentAsks ? ' is-fault' : queued.length ? ' is-queued mod-tasks' : ''}`}
                     aria-haspopup="dialog"
                     onClick={() => setPlansOpen(current)}
-                    title={currentAsks ? `${currentAsks} queued for ${current.name || current.kind} wait${currentAsks === 1 ? 's' : ''} for your go: open to give it` : queued.length ? `${queued.length} queued for ${current.name || current.kind}: queue more, or open the plans` : `Queue what ${current.name || current.kind} does next, or open the plans`}
+                    title={currentAsks ? `${currentAsks} queued for ${nameOf(current)} wait${currentAsks === 1 ? 's' : ''} for your go: open to give it` : queued.length ? `${queued.length} queued for ${nameOf(current)}: queue more, or open the plans` : `Queue what ${nameOf(current)} does next, or open the plans`}
                   >
                     <Icon name="queue" size={18} />
                     {queued.length > 0 && <span className="tool__count">{queued.length}</span>}

@@ -380,6 +380,8 @@ impl Watch {
 pub struct Alert {
     pub id: i64,
     #[serde(default)]
+    pub kind: String,
+    #[serde(default)]
     pub severity: String,
     #[serde(default)]
     pub title: String,
@@ -389,6 +391,20 @@ pub struct Alert {
     pub read: bool,
     #[serde(default)]
     pub dismissed: bool,
+}
+
+impl Alert {
+    /// What it is about, as the alert tray names it (KIND in frontend/src/components/AlertTray.tsx).
+    fn about(&self) -> &'static str {
+        match self.kind.as_str() {
+            "process" => "Process",
+            "port" => "Port",
+            "connection" => "Connection",
+            "login" => "Login",
+            "change" => "File change",
+            _ => "Alert",
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -431,13 +447,13 @@ impl AlertWatch {
             let titles: Vec<&str> = fresh.iter().take(ALERTS_APART).map(|a| a.title.as_str()).collect();
             return vec![(
                 fresh.iter().map(|a| a.id).collect(),
-                format!("{} security alerts", fresh.len()),
+                format!("{} new alerts", fresh.len()),
                 format!("{}\nand {} more", titles.join("\n"), fresh.len() - ALERTS_APART),
             )];
         }
         fresh
             .iter()
-            .map(|a| (vec![a.id], format!("Security: {}", a.title), a.detail.clone()))
+            .map(|a| (vec![a.id], format!("{}: {}", a.about(), a.title), a.detail.clone()))
             .collect()
     }
 
@@ -561,6 +577,7 @@ mod tests {
     fn alert(id: i64, severity: &str) -> Alert {
         Alert {
             id,
+            kind: "port".into(),
             severity: severity.into(),
             title: format!("t{id}"),
             ..Default::default()
@@ -574,12 +591,23 @@ mod tests {
         let news = w.news(&list);
         assert_eq!(
             news,
-            vec![(vec![1], "Security: t1".to_string(), String::new())],
+            vec![(vec![1], "Port: t1".to_string(), String::new())],
             "raised before the app started"
         );
         assert_eq!(w.news(&list).len(), 1, "the desktop refused it: said again");
         w.told(&[1]);
         assert!(w.news(&list).is_empty());
+    }
+
+    #[test]
+    fn a_notification_says_what_kind_of_alert_it_is() {
+        for (kind, title) in [("process", "Process: t1"), ("login", "Login: t1"), ("change", "File change: t1"), ("", "Alert: t1")] {
+            let a = Alert {
+                kind: kind.into(),
+                ..alert(1, "high")
+            };
+            assert_eq!(AlertWatch::default().news(&[a])[0].1, title);
+        }
     }
 
     #[test]
@@ -605,7 +633,7 @@ mod tests {
         let news = AlertWatch::default().news(&list);
         assert_eq!(
             news,
-            vec![(vec![1, 2, 3, 4, 5], "5 security alerts".to_string(), "t1\nt2\nt3\nand 2 more".to_string())]
+            vec![(vec![1, 2, 3, 4, 5], "5 new alerts".to_string(), "t1\nt2\nt3\nand 2 more".to_string())]
         );
     }
 
