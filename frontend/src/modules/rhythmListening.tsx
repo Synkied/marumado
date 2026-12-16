@@ -152,49 +152,44 @@ export function ListeningView({ settings, sub, onSaved }: { settings: Settings; 
 
   const chips: [string, () => void][] = []
   if (f.artist) chips.push([f.artist, () => set({ artist: '' })])
-  if (f.source) chips.push([`On ${f.source}`, () => set({ source: '' })])
   if (f.day) chips.push([dayWord(f.day, true), () => set({ day: '' })])
-  if (f.week) chips.push([f.week === 'weekdays' ? 'Weekdays' : 'Weekends', () => set({ week: '' })])
-  if (f.hours) {
-    const part = partOf(f.hours)
-    chips.push([part ? part[1] : f.hours.length === 1 ? `${hourWord(f.hours[0])} to ${hourWord((f.hours[0] + 1) % 24)}` : 'Some hours', () => set({ hours: null })])
-  }
+
+  // An hour picked on the clock is no part of the day: it shows as an option of its own while it holds.
+  const part = partOf(f.hours)?.[0] ?? 'hour'
+  const parts = PARTS.map(([id, label]): [string, string] => [id, label])
+  if (part === 'hour' && f.hours) parts.push(['hour', `${hourWord(f.hours[0])} to ${hourWord((f.hours[0] + 1) % 24)}`])
 
   return (
     <div className="rh-ls" aria-busy={poll.loading}>
       <div className="rh-ls__filters" role="group" aria-label="Filter what you listened to">
         <Seg label="Over the last" options={SPANS} value={days} onPick={setDays} />
-        <Seg label="Days" options={WEEKS} value={f.week} onPick={(week) => set({ week })} />
-        <Seg label="Time of day" options={PARTS.map(([id, label]) => [id, label])} value={partOf(f.hours)?.[0] ?? null} onPick={(id) => set({ hours: PARTS.find(([p]) => p === id)![2] })} />
+        <Choice label="Days" options={WEEKS} value={f.week} onPick={(week) => set({ week })} />
+        <Choice label="Time of day" options={parts} value={part} onPick={(id) => id !== 'hour' && set({ hours: PARTS.find(([p]) => p === id)![2] })} />
         {sourceNames.length > 1 || f.source ? (
-          <Seg label="Played on" options={[['', 'Everywhere'], ...sourceNames.map((s): [string, string] => [s, s])]} value={f.source} onPick={(source) => set({ source })} />
+          <Choice label="Played on" options={[['', 'Everywhere'], ...sourceNames.map((s): [string, string] => [s, s])]} value={f.source} onPick={(source) => set({ source })} />
         ) : null}
+        {chips.map(([label, drop]) => (
+          <button key={label} type="button" className="rh-ls__choice rh-ls__pill" data-set onClick={drop} aria-label={`Stop filtering by ${label}`}>
+            <span className="rh-ls__pilltext">
+              <Secret>{label}</Secret>
+            </span>
+            <Icon name="close" size={14} />
+          </button>
+        ))}
+        {filtered && (
+          <button type="button" className="rh-ls__clear" onClick={() => setF(NONE)}>
+            Clear filters
+          </button>
+        )}
       </div>
 
       {!settings.music && d.total > 0 && <MusicOff onSaved={onSaved} inline />}
       {!settings.music && d.total === 0 && !filtered && <MusicOff onSaved={onSaved} />}
 
-      {chips.length > 0 && (
-        <div className="rh-ls__active">
-          <span className="rh-ls__showing">Only</span>
-          {chips.map(([label, drop]) => (
-            <button key={label} type="button" className="chip rh-ls__pill" onClick={drop} aria-label={`Stop filtering by ${label}`}>
-              <Secret>{label}</Secret>
-              <Icon name="close" size={14} />
-            </button>
-          ))}
-          {chips.length > 1 && (
-            <button type="button" className="rh-ls__clear" onClick={() => setF(NONE)}>
-              Clear all
-            </button>
-          )}
-        </div>
-      )}
-
       {poll.error && <p className="notice">Couldn't apply these filters: {poll.error.message}</p>}
 
       {d.now && (
-        <div className="rh-ls__nowrow">
+        <div className="rh-ls__strip-now">
           <NowPlaying play={d.now} />
           <Latest today={localDay(d.now.end)} plays={d.plays.filter((p) => p.start < d.now!.start).slice(0, 4)} onPick={pickArtist} />
         </div>
@@ -236,8 +231,8 @@ export function ListeningView({ settings, sub, onSaved }: { settings: Settings; 
               ))}
             </nav>
             <div className="rh-ls__tools">
-              {view === '' && <Seg label="Sort artists by" options={ARTIST_SORTS} value={artistSort} onPick={setArtistSort} small />}
-              {view === 'tracks' && <Seg label="Sort tracks by" options={TRACK_SORTS} value={trackSort} onPick={setTrackSort} small />}
+              {view === '' && <Choice label="Sort artists by" options={ARTIST_SORTS} value={artistSort} onPick={setArtistSort} plain />}
+              {view === 'tracks' && <Choice label="Sort tracks by" options={TRACK_SORTS} value={trackSort} onPick={setTrackSort} plain />}
               {view !== 'history' && <LayoutSwitch value={layout} onPick={setLayout} />}
               <label className="rh-ls__find">
                 <span className="sr-only">Find</span>
@@ -281,15 +276,33 @@ function sortTracks(rows: Track[], by: TrackSort) {
 }
 
 /** A pill well of options, the pressed one the graphite key; `label` names the group for screen readers. */
-function Seg<T extends string | number>({ label, options, value, onPick, small }: { label: string; options: [T, string][]; value: T | null; onPick: (v: T) => void; small?: boolean }) {
+function Seg<T extends string | number>({ label, options, value, onPick }: { label: string; options: [T, string][]; value: T | null; onPick: (v: T) => void }) {
   return (
-    <div className={`seg rh-ls__seg${small ? ' rh-ls__seg--small' : ''}`} role="group" aria-label={label}>
+    <div className="seg rh-ls__seg" role="group" aria-label={label}>
       {options.map(([v, text]) => (
         <button key={String(v)} type="button" className="seg__btn" aria-pressed={value === v} onClick={() => onPick(v)}>
           {text}
         </button>
       ))}
     </div>
+  )
+}
+
+/** A pill that drops a menu: quiet on its first option (no filter), the graphite key once it filters. `plain` never turns
+    graphite, for a sort, which hides nothing. */
+function Choice<T extends string>({ label, options, value, onPick, plain }: { label: string; options: [T, string][]; value: T; onPick: (v: T) => void; plain?: boolean }) {
+  return (
+    <label className="rh-ls__choice" data-set={(!plain && value !== options[0][0]) || undefined}>
+      <span className="sr-only">{label}</span>
+      <select value={value} onChange={(e) => onPick(e.target.value as T)}>
+        {options.map(([v, text]) => (
+          <option key={v} value={v}>
+            {text}
+          </option>
+        ))}
+      </select>
+      <Icon name="chevron" size={14} />
+    </label>
   )
 }
 
@@ -313,53 +326,49 @@ function LayoutSwitch({ value, onPick }: { value: Layout; onPick: (l: Layout) =>
 /** The reading: the minutes at display size with what they mean, a few figures, where it played; beside it the days, then the clock. */
 function Lead({ d, days, f, onHour, onDay }: { d: Listening; days: number; f: Filters; onHour: (h: number) => void; onDay: (day: string) => void }) {
   const heard = d.by_day.filter((x) => x.minutes > 0).length
-  const repeat = d.tracks.reduce<Track | null>((a, t) => (!a || t.plays > a.plays ? t : a), null)
+  const most = d.tracks.reduce<Track | null>((a, t) => (!a || t.plays > a.plays ? t : a), null)
+  const repeat = most && most.plays > 1 ? most : null
+  const longest = d.longest && d.longest.minutes >= 10 ? d.longest : null
   const when = f.day ? dayWord(f.day, true) : days === 1 ? 'Today' : `Last ${days} days`
   return (
     <section className={`rh-ls__lead${days > 1 ? ' rh-ls__lead--days' : ''}`} aria-label="The span in figures">
       <div className="rh-ls__reading">
-        <h3 className="rhythm__h">{when}</h3>
-        <p className="rh-ls__value">{hm(d.total)}</p>
-        <p className="rh-ls__context">
-          {days > 1 && !f.day ? (
-            <>
-              {hm(Math.round(d.total / Math.max(1, heard)))} a day you listened, on {heard} of {days} days
-            </>
-          ) : (
-            <>{share(d.total, 24 * 60)} of the day</>
-          )}
-        </p>
-        {d.longest && d.longest.minutes >= 10 && (
-          <p className="rh-ls__aside">
-            Longest stretch {hm(d.longest.minutes)}, {days > 1 && !f.day ? `${dayWord(localDay(d.longest.start))} ` : ''}from {clock(d.longest.start)} to{' '}
-            {clock(d.longest.end)}
+        <div className="rh-ls__sum">
+          <h3 className="rhythm__h">{when}</h3>
+          <p className="rh-ls__value">{hm(d.total)}</p>
+          <p className="rh-ls__context">
+            {days > 1 && !f.day ? (
+              <>
+                {hm(Math.round(d.total / Math.max(1, heard)))} a day you listened, on {heard} of {days} days
+              </>
+            ) : (
+              <>{share(d.total, 24 * 60)} of the day</>
+            )}
           </p>
-        )}
-        <dl className="rh-ls__figs">
-          <div>
-            <dt>Artists</dt>
-            <dd>{d.artist_count}</dd>
-          </div>
-          <div>
-            <dt>Tracks</dt>
-            <dd>{d.track_count}</dd>
-          </div>
-          <div>
-            <dt>Plays</dt>
-            <dd>{d.play_count}</dd>
-          </div>
-          {repeat && repeat.plays > 1 && (
-            <div className="rh-ls__repeat">
-              <dt>On repeat</dt>
-              <dd>
-                <span className="rh-ls__repeatname">
+        </div>
+        {(longest || repeat) && (
+          <dl className="rh-ls__facts">
+            {longest && (
+              <div>
+                <dt>Longest stretch</dt>
+                <dd>{hm(longest.minutes)}</dd>
+                <dd className="rh-ls__sub">
+                  {days > 1 && !f.day ? `${dayWord(localDay(longest.start))}, ` : ''}
+                  {clock(longest.start)} to {clock(longest.end)}
+                </dd>
+              </div>
+            )}
+            {repeat && (
+              <div>
+                <dt>On repeat</dt>
+                <dd title={repeat.title}>
                   <Secret>{repeat.title}</Secret>
-                </span>
-                <span className="rh-ls__sub">{repeat.plays} plays</span>
-              </dd>
-            </div>
-          )}
-        </dl>
+                </dd>
+                <dd className="rh-ls__sub">{repeat.plays} plays</dd>
+              </div>
+            )}
+          </dl>
+        )}
         {!f.source && Object.keys(d.sources).length > 1 && <Mix title="Where it played" rows={Object.entries(d.sources).map(([k, n]) => [k, n, 'rh-music'])} ramp />}
       </div>
       {days > 1 && <DayStrip days={d.by_day} picked={f.day} onPick={onDay} />}
@@ -466,7 +475,7 @@ function DayStrip({ days, picked, onPick }: { days: { day: string; minutes: numb
         <h3 className="rhythm__h">By day</h3>
         <span className="rh-ls__scale">top {hm(top)}</span>
       </div>
-      <div className="rh-ls__strip" style={{ '--n': n } as CSSProperties} data-dense={n > 31 || undefined}>
+      <div className="rh-ls__strip" style={{ '--n': n } as CSSProperties} data-dense={n > 31 || undefined} data-few={n <= 14 || undefined}>
         {days.map((x) => {
           const end = weekday(x.day) === 0 || weekday(x.day) === 6
           return (
@@ -524,18 +533,17 @@ function NowPlaying({ play }: { play: Play }) {
           <span className="rh-ls__light" />
           Playing now on {play.source}
         </span>
-        <strong>
+        <strong title={play.title}>
           <Secret>{play.title || play.source}</Secret>
         </strong>
-        {play.artist && (
-          <span className="rh-ls__sub">
-            <Secret>{play.artist}</Secret>
-          </span>
-        )}
-      </span>
-      <span className="rh-ls__nowlen">
-        since {clock(play.start)}
-        <span className="rh-ls__sub">{hm(play.minutes)}</span>
+        <span className="rh-ls__sub">
+          {play.artist && (
+            <>
+              <Secret>{play.artist}</Secret> ·{' '}
+            </>
+          )}
+          since {clock(play.start)}
+        </span>
       </span>
     </section>
   )
@@ -552,20 +560,19 @@ function Latest({ today, plays, onPick }: { today: string; plays: Play[]; onPick
           const day = localDay(p.start)
           return (
             <li key={p.start}>
-              <span className="rh-ls__time">
-                {day !== today && `${dayWord(day)}, `}
-                {clock(p.start)}
-              </span>
-              <span className="rh-ls__title" title={p.title}>
+              <strong title={p.title}>
                 <Secret>{p.title || p.source}</Secret>
-              </span>
+              </strong>
               <span className="rh-ls__sub">
-                {p.artist ? (
+                <span>
+                  {day !== today && `${dayWord(day)}, `}
+                  {clock(p.start)}
+                  {p.artist && ' ·'}
+                </span>
+                {p.artist && (
                   <button type="button" className="rh-ls__link" onClick={() => onPick(p.artist)} title={`Only ${p.artist}`}>
                     <Secret>{p.artist}</Secret>
                   </button>
-                ) : (
-                  p.source
                 )}
               </span>
             </li>

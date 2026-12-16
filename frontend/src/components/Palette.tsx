@@ -18,7 +18,7 @@ const iconModule = (icon: IconName) => MODULES.find((m) => m.icon === icon)?.id
 
 /** `/` or ⌘K: one box over modules, projects, ports, containers and processes. */
 export function Palette({ onClose }: { onClose: () => void }) {
-  const { projects, ports, docker, agents, refreshAgents } = useHub()
+  const { projects, ports, docker, agents, agentOpened } = useHub()
   const [q, setQ] = useState('')
   const [sel, setSel] = useState(0)
   const [procs, setProcs] = useState<Proc[]>([])
@@ -69,11 +69,11 @@ export function Palette({ onClose }: { onClose: () => void }) {
       if (needle && where) {
         const kind = preferredKind(agents?.kinds)
         const on = (agents?.sources?.length ?? 0) > 1 ? ` on ${where.name}` : ''
-        // Opens it once Agents lists it, so the page doesn't show another agent meanwhile.
+        // Listed before it is opened, so the page doesn't show another agent meanwhile.
         const workspace = workspaceIn(agents, where.id)
         const start = async () => {
           const made = await startAgent(p.id, kind, where.id, workspace?.id)
-          await refreshAgents()
+          agentOpened(made)
           go(agentHref(made))
         }
         const inside = workspace ? `, in the workspace ${workspaceLabel(workspace)}` : ''
@@ -109,7 +109,7 @@ export function Palette({ onClose }: { onClose: () => void }) {
       out.sort((a, b) => Number(pinned.has(b.key)) - Number(pinned.has(a.key)))
     }
     return out.slice(0, 40)
-  }, [q, projects, ports, docker, agents, procs, refreshAgents])
+  }, [q, projects, ports, docker, agents, procs, agentOpened])
 
   useEffect(() => {
     setSel(0)

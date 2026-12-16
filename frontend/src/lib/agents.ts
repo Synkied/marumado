@@ -120,7 +120,7 @@ export function preferredKind(kinds?: string[]): string {
 
 /** Start a `kind` agent in the project's folder in `source`, and remember the kind. Resolves once it is open: in a new
     tab of `workspace`, or in a workspace of its own. */
-export async function startAgent(project: number | null, kind: string, source: number, workspace?: string): Promise<{ pane_id: string; source: number }> {
+export async function startAgent(project: number | null, kind: string, source: number, workspace?: string): Promise<{ pane_id: string; source: number; name?: string; cwd?: string }> {
   try {
     localStorage.setItem(KIND_KEY, kind)
   } catch {

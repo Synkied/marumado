@@ -724,7 +724,7 @@ function useChatPreference(): [boolean, (on: boolean) => void] {
 
 /** The + on a source's heading: opens a shell there (in a new tab of `workspace`, or a new Herdr workspace), and switches to it. */
 function NewTerminal({ source, sourceName, workspace }: { source: number; sourceName: string; workspace?: string }) {
-  const { refreshAgents } = useHub()
+  const { agentOpened } = useHub()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const open = async () => {
@@ -732,8 +732,9 @@ function NewTerminal({ source, sourceName, workspace }: { source: number; source
     setError('')
     try {
       const made = await api<{ pane_id: string; source?: number }>('agents/terminal', { method: 'POST', json: { source, ...(workspace ? { workspace } : {}) } })
-      refreshAgents()
-      go(agentHref({ pane_id: made.pane_id, source: made.source ?? source }))
+      const at = { pane_id: made.pane_id, source: made.source ?? source }
+      agentOpened(at)
+      go(agentHref(at))
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't open a terminal.")
     } finally {
@@ -820,22 +821,10 @@ function AgentKind({ agent: a }: { agent: Agent }) {
 
 /** An agent in the side list, as a conversation in a chat app, in two lines: its name, how long since its last step and
     what it is (claude, codex…), at the row's end, then where it works and what it is on. The whole row opens it. */
-function AgentRow({ agent: a, active, place, doing, control }: { agent: Agent; active: boolean; place: string; doing?: Doing; control: boolean }) {
-  const { refreshAgents } = useHub()
-  const [closeError, setCloseError] = useState('')
+function AgentRow({ agent: a, active, place, doing, control, closeError, onClose }: { agent: Agent; active: boolean; place: string; doing?: Doing; control: boolean; closeError?: string; onClose: () => void }) {
   const queued = a.queued?.length ?? 0
   const fault = a.status === 'blocked'
   const state = capital(STATE_WORDS[a.status])
-  const closePane = async () => {
-    setCloseError('')
-    try {
-      await api(`agents/${encodeURIComponent(a.pane_id)}/close?${sourceQuery(sourceOf(a))}`, { method: 'POST' })
-      refreshAgents()
-      if (active) go('#/m/agents')
-    } catch (err) {
-      setCloseError(err instanceof Error ? err.message : "Couldn't close it.")
-    }
-  }
   const link = (
     <a className={`thread${active ? ' is-active' : ''}${fault ? ' is-fault' : ''}`} href={agentHref(a)} aria-current={active ? 'page' : undefined} title={`${agentLabel(a)} · ${a.kind}`}>
       <AgentMark agent={a} label={state} size={30} />
@@ -872,7 +861,7 @@ function AgentRow({ agent: a, active, place, doing, control }: { agent: Agent; a
       <ConfirmButton
         className="thread__close"
         confirmLabel="Close?"
-        onConfirm={closePane}
+        onConfirm={onClose}
         title={closeError ? `Couldn't close it: ${closeError}` : `Close ${agentLabel(a)}: ends its pane in Herdr${a.kind === 'terminal' ? '' : `, and ${what} with it`}`}
       >
         <Icon name="close" size={14} />
@@ -1099,8 +1088,10 @@ function AgentNext({
 }
 
 function AgentsSheet({ sub }: { sub?: string }) {
-  const { agents, projects, refreshAgents, needsYou, tasks } = useHub()
+  const { agents, projects, refreshAgents, closeAgent, needsYou, tasks } = useHub()
   const [closeError, setCloseError] = useState('')
+  // Why an agent couldn't be closed, by its key: kept here, since its row is gone while it closes.
+  const [rowErrors, setRowErrors] = useState<Record<string, string>>({})
   const narrow = useIsNarrow()
   const [view, setView] = useState<'text' | 'screen'>('text')
   const [chat, setChat] = useChatPreference()
@@ -1209,14 +1200,17 @@ function AgentsSheet({ sub }: { sub?: string }) {
   const canChat = CHAT_KINDS.includes(current.kind)
   const showChat = chat && canChat
   const currentSourceName = sourceLabel(agents, current)
-  const closePane = async () => {
+  const closePane = async (a: Agent) => {
+    const key = agentKey(a)
     setCloseError('')
+    setRowErrors((all) => Object.fromEntries(Object.entries(all).filter(([k]) => k !== key)))
+    if (a === current) go('#/m/agents')
     try {
-      await api(`agents/${encodeURIComponent(current.pane_id)}/close?${sourceQuery(currentSource)}`, { method: 'POST' })
-      refreshAgents()
-      go('#/m/agents')
+      await closeAgent(a)
     } catch (err) {
-      setCloseError(err instanceof Error ? `Couldn't close it: ${err.message}` : "Couldn't close it.")
+      const why = err instanceof Error ? err.message : 'Herdr gave no reason.'
+      setRowErrors((all) => ({ ...all, [key]: why }))
+      setCloseError(`Couldn't close ${agentLabel(a)}: ${why}`)
     }
   }
   // Quit the agent, keeping its pane: its shell is back, and the page shows the terminal. Busy or asking, Esc first,
@@ -1275,7 +1269,7 @@ function AgentsSheet({ sub }: { sub?: string }) {
     const f = folderOf.get(agentKey(a))
     return f?.now && f.panes.length === 1 ? { title: f.now.title, t: f.now.t } : undefined
   }
-  const row = (a: Agent) => <AgentRow key={agentKey(a)} agent={a} active={!listOnly && a === current} place={projectFor(a)?.name ?? a.cwd} doing={doingOf(a)} control={mode === 'control'} />
+  const row = (a: Agent) => <AgentRow key={agentKey(a)} agent={a} active={!listOnly && a === current} place={projectFor(a)?.name ?? a.cwd} doing={doingOf(a)} control={mode === 'control'} closeError={rowErrors[agentKey(a)]} onClose={() => void closePane(a)} />
   const calm = (as: Agent[]) => as.filter((a) => !(a.kind !== 'terminal' && a.status === 'blocked'))
   const elsewhere = waiting.filter((a) => a !== current).length + asks.length
   const where = (
@@ -1442,7 +1436,7 @@ function AgentsSheet({ sub }: { sub?: string }) {
                     <ConfirmButton
                       className="btn btn--quiet agent-more__item agent-more__item--danger"
                       confirmLabel={current.kind === 'terminal' ? 'Close it: sure?' : `End ${current.kind}: sure?`}
-                      onConfirm={closePane}
+                      onConfirm={() => closePane(current)}
                       title={current.kind === 'terminal' ? 'Closes the pane in Herdr' : `Closes the pane in Herdr, and ${current.kind} with it`}
                     >
                       <Icon name="close" size={16} />

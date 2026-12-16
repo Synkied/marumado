@@ -10,6 +10,9 @@ export function usePoll<T>(path: string | null, ms: number, background = false):
   const [error, setError] = useState<ApiError | Error | null>(null)
   const [loading, setLoading] = useState(path !== null)
   const tick = useRef(0)
+  // The newest request answered so far. Answers older than it are dropped, but one is kept even when the next request
+  // has already left: an answer slower than `ms` would never show otherwise.
+  const shown = useRef(0)
   // The last answer as text: the same answer again keeps the same data, so nothing that reads it renders again.
   const last = useRef('')
 
@@ -18,7 +21,8 @@ export function usePoll<T>(path: string | null, ms: number, background = false):
     const mine = ++tick.current
     try {
       const next = await api<T>(path)
-      if (mine === tick.current) {
+      if (mine > shown.current) {
+        shown.current = mine
         const text = JSON.stringify(next)
         if (text !== last.current) {
           last.current = text
@@ -27,13 +31,18 @@ export function usePoll<T>(path: string | null, ms: number, background = false):
         setError(null)
       }
     } catch (e) {
-      if (mine === tick.current) setError(e as Error)
+      if (mine > shown.current) {
+        shown.current = mine
+        setError(e as Error)
+      }
     } finally {
-      if (mine === tick.current) setLoading(false)
+      if (mine === shown.current) setLoading(false)
     }
   }, [path])
 
   useEffect(() => {
+    // What was asked of another path is no answer to this one.
+    shown.current = tick.current
     if (!path) return
     setLoading(true)
     load()

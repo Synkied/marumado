@@ -12,7 +12,7 @@ import { defaultSource, folderIn, machineOfSource, startPlaces } from '../lib/wo
     can be controlled. With several places, the one picked can be made the project's default: tasks, plans and ⌘K
     then start its agents there too. Without one of its own, the project follows its scan folder's (Projects → Folders). */
 export function StartAgent({ project }: { project: Project }) {
-  const { agents, refreshAgents, refreshProjects } = useHub()
+  const { agents, agentOpened, refreshProjects } = useHub()
   const places = startPlaces(project, agents)
   const [kind, setKind] = useState(() => preferredKind(agents?.kinds))
   const [place, setPlace] = useState<number | null>(null)
@@ -42,7 +42,7 @@ export function StartAgent({ project }: { project: Project }) {
     setError('')
     try {
       const made = await startAgent(project.id, kind, chosen.id, workspace?.id)
-      await refreshAgents()
+      agentOpened(made)
       go(agentHref(made))
     } catch (err) {
       setError(err instanceof Error ? err.message : "Couldn't start it.")

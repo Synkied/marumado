@@ -1,5 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { agentHref, agentKey, sourceLabel } from './agents'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { agentHref, agentKey, sourceLabel, sourceOf, sourceQuery } from './agents'
 import { api, ApiError } from './api'
 import { daysSince, PUSH_GRACE_DAYS } from './growth'
 import type { MachineId } from './api'
@@ -72,8 +72,19 @@ type Hub = {
   refreshUsage: () => Promise<void>
   refreshSkills: () => void
   refreshAgents: () => Promise<void>
+  /** Close an agent's or terminal's pane. It leaves the list at once, and comes back if Herdr refuses (then this throws). */
+  closeAgent: (a: Agent) => Promise<void>
+  /** A pane just opened: listed at once, as the shell it starts as, until Herdr's own listing has it. */
+  agentOpened: (made: { pane_id: string; source?: number; name?: string; cwd?: string }) => void
   refreshTasks: () => void
   refreshPlans: () => void
+}
+
+/** The agents as last listed, with what was just opened or closed here and that listing doesn't show yet. */
+function withChanges(agents: Agents | undefined, opened: Agent[], closing: string[]): Agents | undefined {
+  if (!agents || (!opened.length && !closing.length)) return agents
+  const listed = new Set(agents.agents.map(agentKey))
+  return { ...agents, agents: [...agents.agents, ...opened.filter((a) => !listed.has(agentKey(a)))].filter((a) => !closing.includes(agentKey(a))) }
 }
 
 const HubContext = createContext<Hub | null>(null)
@@ -215,7 +226,40 @@ export function HubProvider({ children }: { children: ReactNode }) {
   // Days are the browser's: the backend sums each UTC hour into the day it falls on here.
   const usage = usePoll<UsageReport>(`usage?tz=${encodeURIComponent(TIME_ZONE)}`, 60000)
   // Agents keep being asked while the tab is hidden, so it can tell you when one needs you (lib/notify.ts).
-  const agents = usePoll<Agents>('agents', 4000, true)
+  const listing = usePoll<Agents>('agents', 4000, true)
+  const refreshAgents = listing.refresh
+  // Listing takes a while where Herdr is in a VM or on another machine: what you open or close here shows right away,
+  // until a listing asked for after it has answered.
+  const [opened, setOpened] = useState<Agent[]>([])
+  const [closing, setClosing] = useState<string[]>([])
+  const agents = { data: useMemo(() => withChanges(listing.data, opened, closing), [listing.data, opened, closing]) }
+  const closeAgent = useCallback(
+    async (a: Agent) => {
+      const key = agentKey(a)
+      setClosing((all) => [...all, key])
+      const settle = () => setClosing((all) => all.filter((k) => k !== key))
+      try {
+        await api(`agents/${encodeURIComponent(a.pane_id)}/close?${sourceQuery(sourceOf(a))}`, { method: 'POST' })
+      } catch (err) {
+        settle()
+        throw err
+      }
+      void refreshAgents().then(settle)
+    },
+    [refreshAgents],
+  )
+  const agentOpened = useCallback<Hub['agentOpened']>(
+    (made) => {
+      const source = made.source ?? 0
+      const row: Agent = {
+        pane_id: made.pane_id, source, name: made.name ?? '', kind: 'terminal', status: 'unknown', title: '', cwd: made.cwd ?? '',
+        workspace: '', workspace_id: made.pane_id.split(':')[0], focused: false,
+      }
+      setOpened((all) => [...all, row])
+      void refreshAgents().then(() => setOpened((all) => all.filter((a) => a !== row)))
+    },
+    [refreshAgents],
+  )
   const skills = usePoll<Skill[]>('skills', 30000)
   const tasks = usePoll<Task[]>('tasks', 5000)
   const plans = usePoll<Plan[]>('plans', 4000)
@@ -278,13 +322,15 @@ export function HubProvider({ children }: { children: ReactNode }) {
       refreshSecurityAlerts: securityAlerts.refresh,
       refreshUsage: usage.refresh,
       refreshSkills: skills.refresh,
-      refreshAgents: agents.refresh,
+      refreshAgents,
+      closeAgent,
+      agentOpened,
       refreshTasks: tasks.refresh,
       refreshPlans: plans.refresh,
     }),
     [
       system.data, history, projects.data, ports.data, docker.data, security.data, securityAlerts.data, usage.data, agents.data, tasks.data, plans.data, needs, skills.data, alerts, system.error, projects.error,
-      projects.refresh, docker.refresh, security.refresh, securityAlerts.refresh, usage.refresh, skills.refresh, agents.refresh, tasks.refresh, plans.refresh,
+      projects.refresh, docker.refresh, security.refresh, securityAlerts.refresh, usage.refresh, skills.refresh, refreshAgents, closeAgent, agentOpened, tasks.refresh, plans.refresh,
     ],
   )
   return <HubContext.Provider value={value}>{children}</HubContext.Provider>

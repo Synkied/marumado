@@ -625,12 +625,16 @@ def _list(src: Source) -> dict:
     if src.kind == 'machine':
         return _list_machine(src)
     try:
-        # Every pane, so plain shells (from New terminal, say) can be watched too.
-        listed = _run(src, 'pane', 'list')['panes']
-        # Only `agent list` carries completion_seq (how a finished turn gets seen) and the agent's name.
-        known = {a['pane_id']: a for a in _run(src, 'agent', 'list').get('agents') or []}
-        listed = [{**p, **known.get(p['pane_id'], {})} for p in listed]
-        spaces = _workspaces(_run(src, 'workspace', 'list')['workspaces'])
+        # Side by side: each is a trip of its own into the VM or over SSH, and the page waits for all three.
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            # Every pane, so plain shells (from New terminal, say) can be watched too.
+            panes = pool.submit(_run, src, 'pane', 'list')
+            # Only `agent list` carries completion_seq (how a finished turn gets seen) and the agent's name.
+            named = pool.submit(_run, src, 'agent', 'list')
+            opened = pool.submit(_run, src, 'workspace', 'list')
+        known = {a['pane_id']: a for a in named.result().get('agents') or []}
+        listed = [{**p, **known.get(p['pane_id'], {})} for p in panes.result()['panes']]
+        spaces = _workspaces(opened.result()['workspaces'])
     except (RuntimeError, ValueError, KeyError, OSError) as exc:
         _note_failure(src, exc)
         return {'available': False, 'error': str(exc), 'agents': [], 'workspaces': []}
