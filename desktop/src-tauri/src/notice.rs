@@ -11,21 +11,63 @@ use tauri::AppHandle;
 #[cfg(target_os = "linux")]
 const DESKTOP_ENTRY: &str = "Marumado";
 
+/// The app's one connection to the session bus, kept open while it runs. GNOME takes an app's notifications down as
+/// soon as the connection that sent them closes: one opened for each notification showed none.
 #[cfg(target_os = "linux")]
-pub fn notify(_app: &AppHandle, title: &str, body: &str) -> Result<(), String> {
-    notify_rust::Notification::new()
-        .appname("Marumado")
-        .summary(title)
-        .body(body)
-        .icon("marumado-desktop")
-        .hint(notify_rust::Hint::DesktopEntry(DESKTOP_ENTRY.into()))
-        .show()
+static BUS: std::sync::Mutex<Option<zbus::blocking::Connection>> = std::sync::Mutex::new(None);
+
+/// Runs `call` on the session bus, outside the lock: a notification service that doesn't answer holds up nothing else.
+#[cfg(target_os = "linux")]
+fn on_bus<T>(call: impl Fn(&zbus::blocking::Connection) -> zbus::Result<T>) -> Result<T, String> {
+    let bus = {
+        let mut kept = BUS.lock().unwrap();
+        match &*kept {
+            Some(bus) => bus.clone(),
+            None => kept.insert(zbus::blocking::Connection::session().map_err(|e| e.to_string())?).clone(),
+        }
+    };
+    call(&bus).map_err(|e| {
+        // An error the service answered with says the connection works, and closing it would take down what it shows.
+        // Any other: the session bus may have gone away, so connect again next time.
+        if !matches!(e, zbus::Error::MethodError(..)) {
+            *BUS.lock().unwrap() = None;
+        }
+        e.to_string()
+    })
+}
+
+/// Notification bodies are markup: a command line with `<` or `&` in it must read as it is.
+#[cfg(target_os = "linux")]
+fn plain(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+/// `urgent`: it stays on the screen until you close it, and shows in Do Not Disturb too.
+#[cfg(target_os = "linux")]
+pub fn notify(_app: &AppHandle, title: &str, body: &str, urgent: bool) -> Result<(), String> {
+    use std::collections::HashMap;
+    use zbus::zvariant::Value;
+    let body = plain(body);
+    on_bus(|bus| {
+        let hints: HashMap<&str, Value> = HashMap::from([
+            ("desktop-entry", Value::from(DESKTOP_ENTRY)),
+            ("urgency", Value::from(if urgent { 2u8 } else { 1u8 })),
+        ]);
+        let actions: &[&str] = &[];
+        bus.call_method(
+            Some("org.freedesktop.Notifications"),
+            "/org/freedesktop/Notifications",
+            Some("org.freedesktop.Notifications"),
+            "Notify",
+            // Replaces none (0), and leaves how long it shows to the desktop (-1).
+            &("Marumado", 0u32, "marumado-desktop", title, body.as_str(), actions, hints, -1i32),
+        )
         .map(|_| ())
-        .map_err(|e| e.to_string())
+    })
 }
 
 #[cfg(not(target_os = "linux"))]
-pub fn notify(app: &AppHandle, title: &str, body: &str) -> Result<(), String> {
+pub fn notify(app: &AppHandle, title: &str, body: &str, _urgent: bool) -> Result<(), String> {
     use tauri_plugin_notification::NotificationExt as _;
     app.notification().builder().title(title).body(body).show().map_err(|e| e.to_string())
 }
@@ -34,28 +76,17 @@ pub fn notify(app: &AppHandle, title: &str, body: &str) -> Result<(), String> {
 #[cfg(target_os = "linux")]
 pub fn badge(_app: &AppHandle, count: usize) -> Result<(), String> {
     use std::collections::HashMap;
-    use std::sync::Mutex;
     use zbus::zvariant::Value;
-    static BUS: Mutex<Option<zbus::blocking::Connection>> = Mutex::new(None);
-    let mut bus = BUS.lock().unwrap();
-    if bus.is_none() {
-        *bus = Some(zbus::blocking::Connection::session().map_err(|e| e.to_string())?);
-    }
-    let props: HashMap<&str, Value> = HashMap::from([
-        ("count", Value::from(count as i64)),
-        ("count-visible", Value::from(count > 0)),
-    ]);
-    let sent = bus.as_ref().unwrap().emit_signal(
-        None::<&str>,
-        "/dev/marumado/desktop",
-        "com.canonical.Unity.LauncherEntry",
-        "Update",
-        &(format!("application://{DESKTOP_ENTRY}.desktop"), props),
-    );
-    if sent.is_err() {
-        *bus = None; // the session bus went away: connect again next time
-    }
-    sent.map_err(|e| e.to_string())
+    on_bus(|bus| {
+        let props: HashMap<&str, Value> = HashMap::from([("count", Value::from(count as i64)), ("count-visible", Value::from(count > 0))]);
+        bus.emit_signal(
+            None::<&str>,
+            "/dev/marumado/desktop",
+            "com.canonical.Unity.LauncherEntry",
+            "Update",
+            &(format!("application://{DESKTOP_ENTRY}.desktop"), props),
+        )
+    })
 }
 
 #[cfg(target_os = "macos")]

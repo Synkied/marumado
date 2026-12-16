@@ -2,7 +2,7 @@
 //! Kept free of Tauri, so it can be checked without a desktop (`cargo test`).
 
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 /// Up to this many working agents are listed in the menu itself; past it, one entry opens the card with all of them.
@@ -375,6 +375,77 @@ impl Watch {
     }
 }
 
+/// Something the security watch saw happen on the machine (backend/core/watch.py).
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+pub struct Alert {
+    pub id: i64,
+    #[serde(default)]
+    pub severity: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub detail: String,
+    #[serde(default)]
+    pub read: bool,
+    #[serde(default)]
+    pub dismissed: bool,
+}
+
+#[derive(Deserialize)]
+struct Alerts {
+    alerts: Vec<Alert>,
+}
+
+pub fn read_alerts(http: &ureq::Agent, url: &str, token: &str) -> Result<Vec<Alert>, String> {
+    let mut res = http
+        .get(format!("{url}/api/security/alerts"))
+        .header("Authorization", format!("Bearer {token}"))
+        .header("Accept", "application/json")
+        .call()
+        .map_err(|e| e.to_string())?;
+    match res.status().as_u16() {
+        200 => {}
+        code => return Err(format!("Marumado answered {code}")),
+    }
+    res.body_mut().read_json::<Alerts>().map(|a| a.alerts).map_err(|e| e.to_string())
+}
+
+/// Up to this many new security alerts get a notification each; past it, one counts them.
+const ALERTS_APART: usize = 3;
+
+/// Which security alerts the desktop was told about.
+#[derive(Default)]
+pub struct AlertWatch {
+    told: HashSet<i64>,
+}
+
+impl AlertWatch {
+    /// The notifications this listing calls for: (the alerts each is about, title, body). Every high alert not read
+    /// yet, those raised while the app wasn't running too. One stays news until it is `told`.
+    pub fn news(&mut self, alerts: &[Alert]) -> Vec<(Vec<i64>, String, String)> {
+        let open: Vec<&Alert> = alerts.iter().filter(|a| a.severity == "high" && !a.read && !a.dismissed).collect();
+        // One read since is forgotten: Marumado marks it unread again when it gets worse, and that is news.
+        self.told.retain(|id| open.iter().any(|a| a.id == *id));
+        let fresh: Vec<&Alert> = open.into_iter().filter(|a| !self.told.contains(&a.id)).collect();
+        if fresh.len() > ALERTS_APART {
+            let titles: Vec<&str> = fresh.iter().take(ALERTS_APART).map(|a| a.title.as_str()).collect();
+            return vec![(
+                fresh.iter().map(|a| a.id).collect(),
+                format!("{} security alerts", fresh.len()),
+                format!("{}\nand {} more", titles.join("\n"), fresh.len() - ALERTS_APART),
+            )];
+        }
+        fresh
+            .iter()
+            .map(|a| (vec![a.id], format!("Security: {}", a.title), a.detail.clone()))
+            .collect()
+    }
+
+    pub fn told(&mut self, ids: &[i64]) {
+        self.told.extend(ids);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -485,6 +556,57 @@ mod tests {
         w.observe(&one("working"), 21_000);
         w.observe(&Reading::default(), 21_000 + KEEP_MS);
         assert!(w.observe(&one("blocked"), 22_000 + KEEP_MS).is_empty());
+    }
+
+    fn alert(id: i64, severity: &str) -> Alert {
+        Alert {
+            id,
+            severity: severity.into(),
+            title: format!("t{id}"),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_high_alert_is_news_until_told() {
+        let mut w = AlertWatch::default();
+        let list = [alert(1, "high"), alert(2, "medium")];
+        let news = w.news(&list);
+        assert_eq!(
+            news,
+            vec![(vec![1], "Security: t1".to_string(), String::new())],
+            "raised before the app started"
+        );
+        assert_eq!(w.news(&list).len(), 1, "the desktop refused it: said again");
+        w.told(&[1]);
+        assert!(w.news(&list).is_empty());
+    }
+
+    #[test]
+    fn an_alert_read_is_news_again_only_when_it_gets_worse() {
+        let mut w = AlertWatch::default();
+        w.told(&[1]);
+        let read = Alert {
+            read: true,
+            ..alert(1, "high")
+        };
+        assert!(w.news(&[read]).is_empty());
+        assert_eq!(w.news(&[alert(1, "high")]).len(), 1);
+        let dismissed = Alert {
+            dismissed: true,
+            ..alert(2, "high")
+        };
+        assert!(w.news(&[dismissed]).is_empty());
+    }
+
+    #[test]
+    fn many_alerts_at_once_make_one_notification() {
+        let list: Vec<Alert> = (1..=5).map(|i| alert(i, "high")).collect();
+        let news = AlertWatch::default().news(&list);
+        assert_eq!(
+            news,
+            vec![(vec![1, 2, 3, 4, 5], "5 security alerts".to_string(), "t1\nt2\nt3\nand 2 more".to_string())]
+        );
     }
 
     #[test]

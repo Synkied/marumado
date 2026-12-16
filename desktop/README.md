@@ -24,7 +24,7 @@ front.
     (`POST /api/auth`).
 
   Either way the address and the token are kept in the app's config folder (`config.json`, readable by you only). The
-  token stays with the app because the tray reads `GET /api/agents` on its own every 3 s. The window logs itself in
+  token stays with the app because the tray reads `GET /api/agents` on its own every 3 s, and `GET /api/security/alerts` every 10 s. The window logs itself in
   with it too: Marumado's login page asks the app for it (`frontend/src/lib/desktop.ts`). *Set up or connect
   Marumado…* in the tray's menu opens the page again, to change the folders or the Marumado.
 - The frontend checks whether it runs in the app (`window.__TAURI_INTERNALS__`) and only then adds the desktop's

@@ -17,7 +17,7 @@ mod update;
 
 use config::Config;
 use docker::Stack;
-use marumado::{Act, Entry, Look, Reading, Watch};
+use marumado::{Act, AlertWatch, Entry, Look, Reading, Watch};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{mpsc, Mutex, OnceLock};
@@ -518,7 +518,7 @@ fn update(app: &AppHandle, r: Reading) {
             let app = app.clone();
             // Off the reader: a notification service that doesn't answer holds the call until D-Bus gives up.
             std::thread::spawn(move || {
-                if let Err(e) = notice::notify(&app, &title, if body.is_empty() { " " } else { &body }) {
+                if let Err(e) = notice::notify(&app, &title, if body.is_empty() { " " } else { &body }, false) {
                     log(&format!("couldn't notify: {e}"));
                 }
             });
@@ -581,6 +581,48 @@ fn poll(app: AppHandle, poke: mpsc::Receiver<()>) {
         if let Err(mpsc::RecvTimeoutError::Disconnected) = poke.recv_timeout(EVERY) {
             return;
         }
+    }
+}
+
+/// How often the security alerts are read: as often as Marumado looks for them.
+const ALERTS_EVERY: Duration = Duration::from_secs(10);
+
+/// Tells the desktop about the high security alerts, whatever the agents do (Herdr may not run), and even with the
+/// agents' notifications turned off. One the desktop couldn't show is tried again at the next reading.
+fn watch_alerts(app: AppHandle) {
+    let http = marumado::http();
+    let mut watch = AlertWatch::default();
+    let mut of = String::new(); // the Marumado these alerts are from
+    let mut error = String::new(); // the last one logged: said once, not every 10 s
+    loop {
+        if let Some(c) = config_of(&app) {
+            if of != c.url {
+                watch = AlertWatch::default();
+                of = c.url.clone();
+            }
+            let mut failed = String::new();
+            match marumado::read_alerts(&http, &c.url, &c.token) {
+                Ok(alerts) => {
+                    for (ids, title, body) in watch.news(&alerts) {
+                        match notice::notify(&app, &title, if body.is_empty() { " " } else { &body }, true) {
+                            Ok(()) => {
+                                log(&format!("notified: {title}"));
+                                watch.told(&ids);
+                            }
+                            Err(e) => failed = format!("couldn't notify a security alert: {e}"),
+                        }
+                    }
+                }
+                Err(e) => failed = format!("couldn't read the security alerts: {e}"),
+            }
+            if failed != error {
+                if !failed.is_empty() {
+                    log(&failed);
+                }
+                error = failed;
+            }
+        }
+        std::thread::sleep(ALERTS_EVERY);
     }
 }
 
@@ -872,7 +914,7 @@ fn open_page(app: AppHandle, hash: String) {
 #[tauri::command]
 fn remind(app: AppHandle, text: String) {
     std::thread::spawn(move || {
-        if let Err(e) = notice::notify(&app, "Reminder", if text.trim().is_empty() { " " } else { &text }) {
+        if let Err(e) = notice::notify(&app, "Reminder", if text.trim().is_empty() { " " } else { &text }, false) {
             log(&format!("couldn't notify a reminder: {e}"));
         }
     });
@@ -992,6 +1034,8 @@ fn main() {
             *desk(&handle).poke.lock().unwrap() = Some(tx);
             let reader = handle.clone();
             std::thread::spawn(move || poll(reader, rx));
+            let guard = handle.clone();
+            std::thread::spawn(move || watch_alerts(guard));
             let sensing = handle.clone();
             let dir = config_dir(&handle);
             std::thread::spawn(move || {
@@ -1000,7 +1044,7 @@ fn main() {
                     dir,
                     move || config_of(&sensing),
                     move |title, body| {
-                        if let Err(e) = notice::notify(&nudging, title, body) {
+                        if let Err(e) = notice::notify(&nudging, title, body, false) {
                             log(&format!("couldn't show the break nudge: {e}"));
                         }
                     },

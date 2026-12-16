@@ -48,7 +48,7 @@ pub fn watch(app: &AppHandle) {
 fn tell(app: &AppHandle, title: String, body: String) {
     let app = app.clone();
     std::thread::spawn(move || {
-        if let Err(e) = notice::notify(&app, &title, &body) {
+        if let Err(e) = notice::notify(&app, &title, &body, false) {
             log(&format!("couldn't notify: {e}"));
         }
     });
