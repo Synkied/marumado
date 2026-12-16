@@ -193,7 +193,12 @@ export function ListeningView({ settings, sub, onSaved }: { settings: Settings; 
 
       {poll.error && <p className="notice">Couldn't apply these filters: {poll.error.message}</p>}
 
-      {d.now && <NowPlaying play={d.now} />}
+      {d.now && (
+        <div className="rh-ls__nowrow">
+          <NowPlaying play={d.now} />
+          <Latest today={localDay(d.now.end)} plays={d.plays.filter((p) => p.start < d.now!.start).slice(0, 4)} onPick={pickArtist} />
+        </div>
+      )}
 
       {d.total === 0 && !filtered ? (
         settings.music && (
@@ -212,9 +217,7 @@ export function ListeningView({ settings, sub, onSaved }: { settings: Settings; 
               </button>
             </p>
           )}
-          <Lead d={d} days={days} f={f} onHour={(h) => set({ hours: sameHours(f.hours, [h]) ? null : [h] })} />
-
-          {days > 1 && <DayStrip days={d.by_day} picked={f.day} onPick={(day) => set({ day: f.day === day ? '' : day })} />}
+          <Lead d={d} days={days} f={f} onHour={(h) => set({ hours: sameHours(f.hours, [h]) ? null : [h] })} onDay={(day) => set({ day: f.day === day ? '' : day })} />
 
           {d.partial && (
             <p className="rh-edit__hint">
@@ -307,13 +310,13 @@ function LayoutSwitch({ value, onPick }: { value: Layout; onPick: (l: Layout) =>
   )
 }
 
-/** The reading: the minutes at display size with what they mean, a few figures, where it played; and the clock beside it. */
-function Lead({ d, days, f, onHour }: { d: Listening; days: number; f: Filters; onHour: (h: number) => void }) {
+/** The reading: the minutes at display size with what they mean, a few figures, where it played; beside it the days, then the clock. */
+function Lead({ d, days, f, onHour, onDay }: { d: Listening; days: number; f: Filters; onHour: (h: number) => void; onDay: (day: string) => void }) {
   const heard = d.by_day.filter((x) => x.minutes > 0).length
   const repeat = d.tracks.reduce<Track | null>((a, t) => (!a || t.plays > a.plays ? t : a), null)
   const when = f.day ? dayWord(f.day, true) : days === 1 ? 'Today' : `Last ${days} days`
   return (
-    <section className="rh-ls__lead" aria-label="The span in figures">
+    <section className={`rh-ls__lead${days > 1 ? ' rh-ls__lead--days' : ''}`} aria-label="The span in figures">
       <div className="rh-ls__reading">
         <h3 className="rhythm__h">{when}</h3>
         <p className="rh-ls__value">{hm(d.total)}</p>
@@ -359,6 +362,7 @@ function Lead({ d, days, f, onHour }: { d: Listening; days: number; f: Filters; 
         </dl>
         {!f.source && Object.keys(d.sources).length > 1 && <Mix title="Where it played" rows={Object.entries(d.sources).map(([k, n]) => [k, n, 'rh-music'])} ramp />}
       </div>
+      {days > 1 && <DayStrip days={d.by_day} picked={f.day} onPick={onDay} />}
       <HourClock hours={d.by_hour} picked={f.hours} onPick={onHour} />
     </section>
   )
@@ -451,7 +455,8 @@ function DayStrip({ days, picked, onPick }: { days: { day: string; minutes: numb
   const tick = (day: string, i: number) => {
     if (n <= 14) return true
     if (n <= 31) return weekday(day) === 1 || i === 0
-    return day.endsWith('-01') || i === 0
+    // The first day names its month only where the next month's word leaves it room.
+    return day.endsWith('-01') || (i === 0 && Number(day.slice(8)) <= 10)
   }
   const tickWord = (day: string) =>
     new Date(`${day}T12:00:00`).toLocaleDateString([], n <= 14 ? { weekday: 'short', day: 'numeric' } : n <= 31 ? { day: 'numeric', month: 'short' } : { month: 'short' })
@@ -532,6 +537,41 @@ function NowPlaying({ play }: { play: Play }) {
         since {clock(play.start)}
         <span className="rh-ls__sub">{hm(play.minutes)}</span>
       </span>
+    </section>
+  )
+}
+
+/** The plays before the one that plays now, beside it where there is room. */
+function Latest({ today, plays, onPick }: { today: string; plays: Play[]; onPick: (artist: string) => void }) {
+  if (!plays.length) return null
+  return (
+    <section className="rh-ls__latest">
+      <h3 className="rh-ls__nowhead">Played before</h3>
+      <ol>
+        {plays.map((p) => {
+          const day = localDay(p.start)
+          return (
+            <li key={p.start}>
+              <span className="rh-ls__time">
+                {day !== today && `${dayWord(day)}, `}
+                {clock(p.start)}
+              </span>
+              <span className="rh-ls__title" title={p.title}>
+                <Secret>{p.title || p.source}</Secret>
+              </span>
+              <span className="rh-ls__sub">
+                {p.artist ? (
+                  <button type="button" className="rh-ls__link" onClick={() => onPick(p.artist)} title={`Only ${p.artist}`}>
+                    <Secret>{p.artist}</Secret>
+                  </button>
+                ) : (
+                  p.source
+                )}
+              </span>
+            </li>
+          )
+        })}
+      </ol>
     </section>
   )
 }

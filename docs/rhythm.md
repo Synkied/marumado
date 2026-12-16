@@ -89,8 +89,8 @@ already holding Marumado's address and token) samples it every 10 s and posts on
 - **Rhythm module** (`#/m/rhythm`): today's timeline per minute (state, app, category, project, call), the day's
   figures, a day picker; below it, the weeks' heatmap with day bounds and late nights. Follows DESIGN.md.
 - **Listening tab** (`#/m/rhythm/listening`, `modules/rhythmListening.tsx`): what you listened to on a page of its own,
-  over Today / 7 / 30 / 90 days / a year (remembered): what plays now, the span's figures, minutes by day and by hour of
-  the day, where it played; then Artists, Tracks and History as tabs of their own (`…/listening/tracks`,
+  over Today / 7 / 30 / 90 days / a year (remembered): what plays now and the plays before it, the span's figures, minutes by day
+  and by hour of the day (side by side on a wide screen), where it played; then Artists, Tracks and History as tabs of their own (`…/listening/tracks`,
   `…/listening/history`), with a find box and 30 rows at a time. Picking an artist shows their tracks. History is the
   plays (a track heard with no pause over 2 min), newest first, under a heading per day. The Day tab keeps its top 5
   tracks with a link here.

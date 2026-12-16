@@ -73,8 +73,7 @@
 
 /* Each part of the day starts on a hairline, with the same air above and below it. */
 .rhythm > .rh-day,
-.rhythm > .rh-hours,
-.rh-ls > .rh-ls__days {
+.rhythm > .rh-hours {
   padding-top: var(--sp-12);
   border-top: 1px solid var(--rule);
 }
@@ -1670,6 +1669,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-10);
   min-width: 0;
+  container: listening / inline-size;
 }
 
 /* While other filters are read, what shows stays but steps back. */
@@ -1873,6 +1873,7 @@
 }
 
 .rh-ls__light {
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 50%;
@@ -1896,13 +1897,91 @@
   color: var(--ink-2);
 }
 
-/* ---------- the lead: the reading beside the 24-hour clock ---------- */
+/* With room, what plays now takes a third of its row and the plays before it the rest. */
+.rh-ls__latest {
+  display: none;
+}
+
+@container listening (min-width: 940px) {
+  .rh-ls__nowrow {
+    display: grid;
+    grid-template-columns: minmax(340px, 1fr) minmax(0, 2fr);
+    align-items: center;
+    gap: var(--sp-12);
+  }
+  .rh-ls__nowrow .rh-ls__nowtext strong {
+    font-size: var(--text-xl);
+  }
+  .rh-ls__latest {
+    display: grid;
+    gap: var(--sp-4);
+    min-width: 0;
+  }
+  .rh-ls__latest > h3 {
+    margin: 0;
+  }
+  .rh-ls__latest > ol {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--sp-8);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .rh-ls__latest li {
+    display: grid;
+    align-content: start;
+    gap: var(--sp-1);
+    min-width: 0;
+  }
+  .rh-ls__latest li > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rh-ls__latest li:nth-child(4) {
+    display: none;
+  }
+}
+
+@container listening (min-width: 1300px) {
+  .rh-ls__latest > ol {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .rh-ls__latest li:nth-child(4) {
+    display: grid;
+  }
+}
+
+/* ---------- the lead: the reading, the days, the 24-hour clock ---------- */
 
 .rh-ls__lead {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(220px, 22vw, 300px);
   align-items: start;
   gap: var(--sp-10) var(--sp-16);
+}
+
+/* With room, the days stand between the reading and the clock, as tall as they are; without, on a row below. */
+.rh-ls__lead > .rh-ls__days {
+  grid-row: 2;
+  grid-column: 1 / -1;
+}
+
+@container listening (min-width: 940px) {
+  .rh-ls__lead--days {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) clamp(220px, 22vw, 300px);
+    column-gap: var(--sp-12);
+  }
+  .rh-ls__lead > .rh-ls__days {
+    grid-row: 1;
+    grid-column: 2;
+    align-self: stretch;
+    grid-template-rows: auto minmax(132px, 1fr) auto;
+  }
+  .rh-ls__lead > .rh-ls__days .rh-ls__strip {
+    height: auto;
+  }
 }
 
 .rh-ls__reading {
@@ -2168,6 +2247,11 @@
   font-family: var(--f-mono);
   font-size: var(--text-xs);
   color: var(--ink-2);
+}
+
+/* A dense column is a pixel or two: its month runs past it. */
+.rh-ls__strip[data-dense] + .rh-ls__ticks span {
+  overflow: visible;
 }
 
 .rh-ls__ticks span[data-picked] {
@@ -2518,6 +2602,9 @@ button.rh-ls__tile:focus-visible {
 @media (max-width: 860px) {
   .rh-ls__lead {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .rh-ls__lead > .rh-ls__days {
+    grid-row: auto;
   }
   .rh-ls__clock {
     width: min(100%, 300px);
