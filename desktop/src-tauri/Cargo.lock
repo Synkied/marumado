@@ -2225,7 +2225,7 @@ dependencies = [
 
 [[package]]
 name = "marumado-desktop"
-version = "0.9.132"
+version = "0.9.133"
 dependencies = [
  "ab_glyph",
  "getrandom 0.3.4",
