@@ -71,6 +71,14 @@
   margin-top: var(--sp-6);
 }
 
+/* Each part of the day starts on a hairline, with the same air above and below it. */
+.rhythm > .rh-day,
+.rhythm > .rh-hours,
+.rh-ls > .rh-ls__days {
+  padding-top: var(--sp-12);
+  border-top: 1px solid var(--rule);
+}
+
 .rh-num {
   font-family: var(--f-mono);
   font-variant-numeric: tabular-nums;
@@ -550,7 +558,7 @@
 .rh-minute {
   display: grid;
   gap: var(--sp-7);
-  margin-top: var(--sp-6);
+  margin-top: var(--sp-12);
   scroll-margin-top: var(--sp-8);
 }
 
@@ -561,7 +569,7 @@
   min-height: var(--touch);
   padding: 0;
   border: 0;
-  border-top: 1px solid var(--rule-soft);
+  border-top: 1px solid var(--rule);
   background: none;
   color: var(--ink-2);
   font: inherit;
@@ -569,8 +577,7 @@
   cursor: pointer;
 }
 
-.rh-minute__key:hover,
-.rh-minute__key:hover .rhythm__h {
+.rh-minute__key:hover {
   color: var(--ink);
 }
 
@@ -579,9 +586,14 @@
   font-size: var(--text-md);
 }
 
+/* One column that may be narrower than its longest name, so the name is cut short instead of pushing the minutes out. */
+.rh-held,
+.rh-held > ul {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .rh-held > ul {
   display: grid;
-  gap: var(--sp-3);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -592,6 +604,11 @@
   display: flex;
   align-items: center;
   gap: var(--sp-4);
+  padding-block: var(--sp-3);
+}
+
+.rh-held li + li {
+  border-top: 1px solid var(--rule-soft);
 }
 
 .rh-held__name {
@@ -1014,13 +1031,15 @@
   margin: 0;
 }
 
-.rh-span__figures dt,
-.rh-field > span {
-  font-size: var(--text-xs);
-  font-weight: var(--weight-strong);
-  letter-spacing: var(--track-caps);
-  text-transform: uppercase;
+.rh-span__figures dt {
+  font-size: var(--text-md);
   color: var(--ink-2);
+}
+
+.rh-field > span {
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+  color: var(--ink);
 }
 
 .rh-span__figures dd {
@@ -1030,18 +1049,35 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A hairline in every gap between columns. The one left of a row's first column falls outside and is clipped, so it
+   holds however the columns wrap. */
 .rh-span__cols {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-  gap: var(--sp-7) var(--sp-12);
+  gap: var(--sp-10) var(--sp-18);
+  padding-top: var(--sp-8);
+  border-top: 1px solid var(--rule);
+  overflow: hidden;
+}
+
+.rh-span__cols > .rh-held {
+  position: relative;
+}
+
+.rh-span__cols > .rh-held::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: calc(-0.5 * var(--sp-18));
+  border-left: 1px solid var(--rule);
 }
 
 /* Changing it: what to do, what that means, the fields on one grid, and the sentence it adds up to by the key. */
 .rh-change {
   display: grid;
   gap: var(--sp-5);
-  padding-top: var(--sp-7);
-  border-top: 1px solid var(--rule-soft, var(--rule));
+  padding-top: var(--sp-8);
+  border-top: 1px solid var(--rule);
 }
 
 .rh-change__head {
@@ -1205,21 +1241,12 @@
   align-content: start;
 }
 
-.rhythm__h {
-  margin: 0;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-strong);
-  letter-spacing: var(--track-caps);
-  text-transform: uppercase;
-  color: var(--ink-2);
-}
-
 /* Changing it: what to do, what that means, the fields on one grid, and the sentence it adds up to by the key. */
 .rh-change {
   display: grid;
   gap: var(--sp-5);
-  padding-top: var(--sp-7);
-  border-top: 1px solid var(--rule-soft, var(--rule));
+  padding-top: var(--sp-8);
+  border-top: 1px solid var(--rule);
 }
 
 .rh-change__head {
@@ -1383,13 +1410,13 @@
   align-content: start;
 }
 
+/* A section's name outranks what is under it: a step larger, the heaviest weight, full ink. */
 .rhythm__h {
   margin: 0;
-  font-size: var(--text-xs);
-  font-weight: var(--weight-strong);
-  letter-spacing: var(--track-caps);
-  text-transform: uppercase;
-  color: var(--ink-2);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-heavy);
+  letter-spacing: var(--track-title);
+  color: var(--ink);
 }
 
 .rh-rank__share {
@@ -1930,10 +1957,7 @@
 }
 
 .rh-ls__figs dt {
-  font-size: var(--text-xs);
-  font-weight: var(--weight-strong);
-  letter-spacing: var(--track-caps);
-  text-transform: uppercase;
+  font-size: var(--text-md);
   color: var(--ink-2);
 }
 
@@ -2481,8 +2505,9 @@ button.rh-ls__tile:focus-visible {
 .rh-ls__dayval {
   margin-left: var(--sp-4);
   font-family: var(--f-mono);
+  font-size: var(--text-md);
+  font-weight: var(--weight-body);
   letter-spacing: 0;
-  text-transform: none;
   color: var(--ink-2);
 }
 
