@@ -1,5 +1,26 @@
 /* ---------- usage: tokens each day, as a strip of columns in a well, then the day's models and projects ---------- */
 
+/* A section's name outranks what is under it: a step larger, the heaviest weight, full ink. */
+.sheet.mod-usage .sheet__section > h3 {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-heavy);
+  letter-spacing: var(--track-title);
+  text-transform: none;
+  color: var(--ink);
+}
+
+/* Each part of the page starts on a hairline. The collector is alone on its tab, right under the tabs' own rule. */
+.sheet.mod-usage > .sheet__section:not(.ledger__kept),
+.sheet.mod-usage > .ledger__groups,
+.ledger__group + .ledger__group {
+  padding-top: var(--sp-12);
+  border-top: 1px solid var(--rule);
+}
+
+.sheet.mod-usage .sheet__section > h3:first-child {
+  margin-top: 0;
+}
+
 /* The days: one column a day on ruled space sunk into the panel, oldest at the left, today with a dot at its foot. */
 .ledger__chart {
   margin: 0;
@@ -220,22 +241,17 @@
   gap: var(--sp-4);
   min-height: var(--control-sm);
   margin: 0 0 var(--sp-1);
-  font-size: var(--text-xs);
-  font-weight: var(--weight-strong);
-  letter-spacing: var(--track-caps);
-  text-transform: uppercase;
-  color: var(--ink-2);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-heavy);
+  letter-spacing: var(--track-title);
+  color: var(--ink);
 }
 
 .ledger__range {
   font-family: var(--f-mono);
-  letter-spacing: normal;
-  text-transform: none;
-}
-
-.ledger__when .chip {
-  letter-spacing: normal;
-  text-transform: none;
+  font-size: var(--text-md);
+  font-weight: var(--weight-body);
+  color: var(--ink-2);
 }
 
 .ledger__figure {
@@ -353,7 +369,7 @@
 .ledger__groups {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--sp-6) var(--sp-14);
+  gap: var(--sp-12) var(--sp-14);
 }
 
 .ledger__group {
@@ -364,11 +380,10 @@
 
 .ledger__group > h3 {
   margin: 0 0 var(--sp-2);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-strong);
-  letter-spacing: var(--track-caps-wide);
-  text-transform: uppercase;
-  color: var(--ink-2);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-heavy);
+  letter-spacing: var(--track-title);
+  color: var(--ink);
 }
 
 .ledger__item {
@@ -378,6 +393,11 @@
   gap: var(--sp-3) var(--sp-6);
   padding: var(--sp-4) 0 var(--sp-5);
   border-bottom: 1px solid var(--rule-soft);
+}
+
+/* The next part's hairline closes the list. */
+.ledger__item:last-child {
+  border-bottom: 0;
 }
 
 .ledger__name {
@@ -437,11 +457,10 @@
 
 .recap__head h3 {
   margin: 0 0 var(--sp-2);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-strong);
-  letter-spacing: var(--track-caps-wide);
-  text-transform: uppercase;
-  color: var(--ink-2);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-heavy);
+  letter-spacing: var(--track-title);
+  color: var(--ink);
 }
 
 .recap__lede {
@@ -451,7 +470,7 @@
   color: var(--ink-2);
 }
 
-.recap__item {
+.recap__item:not(:last-child) {
   border-bottom: 1px solid var(--rule-soft);
 }
 
@@ -589,11 +608,10 @@
 
 .ledger__kept-head h3 {
   margin: 0 auto 0 0;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-strong);
-  letter-spacing: var(--track-caps-wide);
-  text-transform: uppercase;
-  color: var(--ink-2);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-heavy);
+  letter-spacing: var(--track-title);
+  color: var(--ink);
 }
 
 .row.ledger__source {
@@ -682,26 +700,44 @@
   color: var(--on-solid);
 }
 
-/* ---------- averages: figures on hairlines, and an average week ---------- */
+/* ---------- averages: figures split by hairlines, and an average week ---------- */
 
+/* A hairline in every gap between columns; the one left of a row's first figure falls outside and is clipped. */
 .ledger__stats {
   margin: 0;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--sp-7) var(--sp-10);
+  gap: var(--sp-12) var(--sp-18);
+  overflow: hidden;
 }
 
 .ledger__stat {
+  position: relative;
   min-width: 0;
-  padding-top: var(--sp-4);
-  border-top: 1px solid var(--rule-soft);
 }
 
-.ledger__stat dt,
-.ledger__stat-note,
-.ledger__week figcaption {
+.ledger__stat::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  left: calc(-0.5 * var(--sp-18));
+  border-left: 1px solid var(--rule);
+}
+
+.ledger__stat dt {
+  font-size: var(--text-md);
+  color: var(--ink-2);
+}
+
+.ledger__stat-note {
   font-size: var(--text-sm);
   color: var(--ink-2);
+}
+
+.ledger__week figcaption {
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+  color: var(--ink);
 }
 
 .ledger__stat dd {
@@ -718,7 +754,7 @@
 }
 
 .ledger__week {
-  margin: var(--sp-5) 0 0;
+  margin: var(--sp-8) 0 0;
   display: grid;
   gap: var(--sp-4);
 }
@@ -782,6 +818,7 @@
 
 .ledger__compare-table th[scope='col'] {
   font-size: var(--text-sm);
+  color: var(--ink);
 }
 
 .ledger__compare-table :is(td, th[scope='col']:not(:first-child)) {
