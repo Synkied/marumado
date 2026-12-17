@@ -27,8 +27,28 @@ from pathlib import Path
 # The keys ssh tries when no IdentityFile is set.
 DEFAULT_KEYS = ('id_rsa', 'id_ecdsa', 'id_ecdsa_sk', 'id_ed25519', 'id_ed25519_sk', 'id_xmss', 'id_dsa')
 
+# How long a shared connection stays open with nothing using it, and when one that went silent is given up (30 s).
+PERSIST_SECONDS = 600
+KEEPALIVE = ('-o', 'ServerAliveInterval=10', '-o', 'ServerAliveCountMax=3')
+
 _lock = threading.Lock()
 _copied: tuple | None = None
+
+
+def sharing() -> list[str]:
+    """The ssh options that run every command to a host over one connection, kept open between them: listing agents,
+    reading screens and opening a terminal then skip the login. ssh opens its own when the shared one can't be used."""
+    # Not in ~/.ssh, which prepare() replaces; a short path, since a socket's can't pass about 100 characters.
+    folder = Path(f'/tmp/marumado-ssh-{os.getuid()}')
+    try:
+        folder.mkdir(mode=0o700, exist_ok=True)
+        info = folder.lstat()
+    except OSError:
+        return list(KEEPALIVE)
+    # Whoever can write there could stand in for the host: only a private folder of our own will do.
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077:
+        return list(KEEPALIVE)
+    return [*KEEPALIVE, '-o', 'ControlMaster=auto', '-o', f'ControlPersist={PERSIST_SECONDS}', '-o', f'ControlPath={folder}/%C']
 
 
 def _files(source: Path) -> list[Path]:

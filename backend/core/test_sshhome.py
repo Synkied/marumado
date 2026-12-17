@@ -55,3 +55,19 @@ class PrepareTests(SimpleTestCase):
                             env={'MARUMADO_SSH_KEYS': 'id_rsa'})
         self.assertNotIn('work.pem', text)
         self.assertNotIn('IdentityFile', text)
+
+
+class SharingTests(SimpleTestCase):
+    def test_commands_share_one_kept_connection(self):
+        options = sshhome.sharing()
+        self.assertIn('ControlMaster=auto', options)
+        self.assertIn('ServerAliveInterval=10', options)
+        if not shutil.which('ssh'):
+            raise unittest.SkipTest('no ssh to read the options back')
+        out = subprocess.run(['ssh', '-G', *options, 'example.invalid'], capture_output=True, text=True, check=True).stdout
+        self.assertIn('controlmaster auto\n', out)
+        self.assertIn('controlpersist 600\n', out)
+
+    def test_a_folder_others_can_write_to_is_not_used(self):
+        with mock.patch.object(Path, 'lstat', return_value=mock.Mock(st_mode=0o040777, st_uid=os.getuid())):
+            self.assertEqual(sshhome.sharing(), list(sshhome.KEEPALIVE))

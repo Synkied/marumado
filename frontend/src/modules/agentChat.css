@@ -559,6 +559,26 @@ details.tool-call > .tool-call__out {
   opacity: 0.75;
 }
 
+/* A choice's title, and its description under it. */
+.chat__ask-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: var(--sp-1);
+  overflow-wrap: anywhere;
+}
+
+.chat__ask-detail {
+  font-size: var(--chat-small);
+  line-height: 1.4;
+  color: var(--ink-2);
+}
+
+.chat__ask-choice.is-current .chat__ask-detail {
+  color: inherit;
+  opacity: 0.8;
+}
+
 .chat__ask-choice:disabled {
   cursor: progress;
   opacity: 0.6;

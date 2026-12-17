@@ -8,8 +8,9 @@ import { canNotify, useNotifyPreference } from '../lib/notify'
 import type { Agent } from '../lib/types'
 import { usePoll } from '../lib/usePoll'
 
-/** A numbered choice on an agent's screen ("❯ 1. Yes"): the key that picks it, and what it says. */
-type Choice = { key: string; text: string; current: boolean }
+/** A numbered choice on an agent's screen ("❯ 1. Yes"): the key that picks it, what it says, and the description under
+    it, if any. */
+type Choice = { key: string; text: string; detail: string; current: boolean }
 
 const CHOICE = /^\s*(?:│\s*)?([❯›>▶→]\s*)?(\d)[.)]\s+(.{1,90}?)\s*(?:│\s*)?$/
 
@@ -18,14 +19,22 @@ export function choices(screen: string): Choice[] {
   const lines = screen.split('\n').slice(-30)
   let run: Choice[] = []
   let best: Choice[] = []
+  // Where the last choice's text starts, while the lines right under it may still be its description.
+  let column = -1
   for (const line of lines) {
     const m = line.match(CHOICE)
+    if (m) column = line.search(/\d[.)]/) + 3
+    else if (!line.replace(/│/g, '').trim()) column = -1
+    else if (run.length && column >= 0 && line.replace(/│/g, ' ').search(/\S/) >= column) {
+      const last = run[run.length - 1]
+      last.detail = `${last.detail} ${line.replace(/│/g, ' ').trim()}`.trim()
+    }
     if (m && Number(m[2]) === run.length + 1) {
-      run.push({ key: m[2], text: m[3], current: Boolean(m[1]) })
+      run.push({ key: m[2], text: m[3], detail: '', current: Boolean(m[1]) })
       // A menu marks the choice it is on; a numbered list in the agent's answer doesn't.
       if (run.length >= 2 && run.some((c) => c.current)) best = run
     } else if (m && m[2] === '1') {
-      run = [{ key: '1', text: m[3], current: Boolean(m[1]) }]
+      run = [{ key: '1', text: m[3], detail: '', current: Boolean(m[1]) }]
     } else if (line.trim() && !m && run.length && !/^\s*(?:│\s*)?\s{2,}\S/.test(line)) {
       // A line that isn't a choice (nor a choice's wrapped tail) ends the run.
       run = []

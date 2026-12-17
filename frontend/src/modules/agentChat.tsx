@@ -694,7 +694,14 @@ function Prompt({ screen, control, send }: { screen: string; control: boolean; s
             {picks.map((c) => (
               <button key={c.key} type="button" className={`chat__ask-choice${c.current ? ' is-current' : ''}`} disabled={busy} onClick={() => press(c.key, c.text)}>
                 <kbd>{c.key}</kbd>
-                <span>{label(c.text)}</span>
+                <span className="chat__ask-text">
+                  <span>{label(c.text)}</span>
+                  {c.detail && (
+                    <span className="chat__ask-detail">
+                      <Secret label="Description">{c.detail}</Secret>
+                    </span>
+                  )}
+                </span>
               </button>
             ))}
             {!picks.length && (

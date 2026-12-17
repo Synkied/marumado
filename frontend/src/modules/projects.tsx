@@ -366,7 +366,7 @@ function Work({ p, focusNew }: { p: Project; focusNew?: boolean }) {
   const followed = new Set(open.filter((t) => t.live && t.pane_id).map((t) => `${t.agent_source}/${t.pane_id}`))
   // An agent already shown through its task isn't listed twice.
   const loose = projectAgents(p, agents).filter((a) => !followed.has(agentKey(a)))
-  const agentState = (a: Agent) => (a.status === 'blocked' ? 'Needs you' : a.status === 'working' ? 'Working' : 'Resting')
+  const agentState = (a: Agent) => (a.status === 'blocked' ? 'Needs you' : a.status === 'working' ? 'Working' : a.status === 'done' ? 'Done, check it' : 'Resting')
   const items: WorkItem[] = [
     ...open.map((t): WorkItem => ({ kind: 'task', key: `t${t.id}`, rank: TASK_RANK[t.state], task: t })),
     ...loose.map((a): WorkItem => ({ kind: 'agent', key: `a${agentKey(a)}`, rank: AGENT_RANK[a.status] + 0.5, agent: a })),
@@ -408,11 +408,11 @@ function Work({ p, focusNew }: { p: Project; focusNew?: boolean }) {
             </li>
           ) : (
             <li className="row" key={it.key}>
-              <span className={`row__lamp${it.agent.status === 'blocked' ? ' row__lamp--fault' : it.agent.status === 'working' ? ' row__lamp--on' : ''}`} role="img" aria-label={agentState(it.agent)} />
+              <span className={`row__lamp${it.agent.status === 'blocked' ? ' row__lamp--fault' : it.agent.status === 'working' ? ' row__lamp--on' : it.agent.status === 'done' ? ' row__lamp--done' : ''}`} role="img" aria-label={agentState(it.agent)} />
               <a className="row__main row__link" href={agentHref(it.agent)}>
                 {nameOf(it.agent)}
                 <span className={`row__sub${it.agent.status === 'blocked' ? ' signal-text' : ''}`}>
-                  {agentState(it.agent)} · {topicBeside(it.agent) ? `${topicBeside(it.agent)} · ` : ''}{it.agent.kind}
+                  {topicBeside(it.agent) ? `${topicBeside(it.agent)} · ` : ''}{it.agent.kind}
                   {sourceLabel(agents, it.agent) ? ` on ${sourceLabel(agents, it.agent)}` : ''} · no task yet
                 </span>
               </a>

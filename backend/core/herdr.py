@@ -417,7 +417,7 @@ def _smolvm(machine: str, interactive: bool = False) -> tuple[list[str], dict | 
 
 def _ssh(target: str, remote: str) -> list[str]:
     sshhome.prepare()
-    return ['ssh', '-o', 'BatchMode=yes', '-o', f'ConnectTimeout={TIMEOUT - 1}', target, remote]
+    return ['ssh', '-o', 'BatchMode=yes', '-o', f'ConnectTimeout={TIMEOUT - 1}', *sshhome.sharing(), target, remote]
 
 
 def _elsewhere(src: Source) -> tuple[str, str, str]:
@@ -474,8 +474,14 @@ def _script_command(src: Source, script: str, interactive: bool = False) -> tupl
         parent = get_source(src.parent)
         # From where its Herdr runs: that is where its SSH keys and config are.
         remote = 'export HOME="${HOME:-/root}" PATH="${PATH:-/usr/local/bin:/usr/bin:/bin}"; ' + script
-        hop = ' '.join(['ssh', '-o', 'BatchMode=yes', '-o', f'ConnectTimeout={TIMEOUT - 1}', '--',
-                        shlex.quote(src.ssh), shlex.quote(remote)])
+        ssh = ' '.join(['ssh', '-o', 'BatchMode=yes', '-o', f'ConnectTimeout={TIMEOUT - 1}', *sshhome.KEEPALIVE,
+                        '-o', "'ControlPath=~/.ssh/marumado-%C'"])
+        target = shlex.quote(src.ssh)
+        # One connection, kept open there for the next calls. It is opened on its own, away from our pipes: some ssh
+        # versions leave the kept connection holding them, and we would wait on it.
+        hop = (f'{ssh} -O check -- {target} >/dev/null 2>&1 || '
+               f'{ssh} -o ControlMaster=auto -o ControlPersist={sshhome.PERSIST_SECONDS} -- {target} true </dev/null >/dev/null 2>&1; '
+               f'{ssh} -- {target} {shlex.quote(remote)}')
         return _script_command(parent, hop, interactive)
     if any(_elsewhere(src)):
         return _wrap(src, script, interactive=interactive)

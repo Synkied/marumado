@@ -88,7 +88,7 @@
 }
 
 .lane__name,
-.lane__where,
+.lane__topic,
 .lane__now {
   overflow: hidden;
   white-space: nowrap;
@@ -105,9 +105,15 @@
   text-underline-offset: 0.2em;
 }
 
-.lane__where {
+/* Where it works, quietly after its name; its session's name has the next line to itself. */
+.lane__place {
+  margin-left: var(--sp-2);
   font-size: var(--text-sm);
   color: var(--ink-2);
+}
+
+.lane__topic {
+  font-size: var(--text-md);
 }
 
 .lane__now {

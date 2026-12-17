@@ -175,14 +175,14 @@ function LaneRow({ lane: l, peak, pending, now }: { lane: Lane; peak: number; pe
           ? 'reading its record…'
           : 'nothing done in the last day'
   const names = l.agents.map(nameOf).join(', ')
-  const topic = l.agents.length === 1 ? topicBeside(first) : ''
+  const topics = l.agents.map(topicBeside).filter(Boolean).join(' · ')
 
   // The turn: at it since you last wrote while it works; otherwise, how long since its last step.
   const turn = f?.turn
   const usage = f?.usage
   const last = f?.now?.t
   const since = (t: number) => duration(Math.max(60, (now - t) / 1000))
-  const headline = busy ? (turn ? `at it ${since(turn.since)}` : 'working') : last ? `${fault ? 'waiting' : 'quiet'} ${since(last)}` : '—'
+  const headline = busy ? (turn ? `at it ${since(turn.since)}` : 'working') : last ? `${fault ? 'waiting' : 'quiet'} ${since(last)}` : fault ? 'waiting' : '—'
   const tally = turn ? `${turn.files} file${turn.files === 1 ? '' : 's'} · ${turn.steps} step${turn.steps === 1 ? '' : 's'}` : ''
   return (
     <li className={`lane${fault ? ' is-fault' : busy ? ' is-busy' : ''}`}>
@@ -197,15 +197,15 @@ function LaneRow({ lane: l, peak, pending, now }: { lane: Lane; peak: number; pe
       <a
         className="lane__body"
         href={agentActionHref(first)}
-        aria-label={`${names}: ${STATE_WORDS[status]}, ${headline}.${turn ? ` Since you last wrote: ${tally}, ${turn.failed} failed.` : ''} ${doing}`}
+        aria-label={`${names}, ${where}: ${STATE_WORDS[status]}, ${headline}.${topics ? ` On: ${topics}.` : ''}${turn ? ` Since you last wrote: ${tally}, ${turn.failed} failed.` : ''} ${doing}`}
       >
         <span className="lane__who">
           <span className="lane__name">
             {names}
-            {topic && <span className="agent-topic"> {topic}</span>}
+            {topics && <span className="lane__place"> {where}</span>}
           </span>
-          <span className="lane__where">
-            <span className={fault ? 'signal-text' : undefined}>{STATE_WORDS[status]}</span> · {where}
+          <span className="lane__topic" title={topics || undefined}>
+            {topics || where}
           </span>
           <span className="lane__now">{doing}</span>
         </span>

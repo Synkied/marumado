@@ -824,16 +824,16 @@ function Topic({ agent: a }: { agent: Agent }) {
   return topic ? <span className="agent-topic"> {topic}</span> : null
 }
 
-/** An agent in the side list, as a conversation in a chat app, in two lines: its name, how long since its last step and
-    what it is (claude, codex…), at the row's end, then where it works and what it is on (its last step, when its title
-    doesn't say). The whole row opens it. */
+/** An agent in the side list, as a conversation in a chat app: its name, how long since its last step and what it is
+    (claude, codex…) at the row's end; then its session's name, on two lines if it needs them (its last step, when its
+    title doesn't say); then where it works. Its state is its pet's to show. The whole row opens it. */
 function AgentRow({ agent: a, active, place, doing, control, closeError, onClose }: { agent: Agent; active: boolean; place: string; doing?: Doing; control: boolean; closeError?: string; onClose: () => void }) {
   const queued = a.queued?.length ?? 0
   const fault = a.status === 'blocked'
   const state = capital(STATE_WORDS[a.status])
   const on = topicBeside(a) || doing?.title
   const link = (
-    <a className={`thread${active ? ' is-active' : ''}${fault ? ' is-fault' : ''}`} href={agentHref(a)} aria-current={active ? 'page' : undefined} title={[nameOf(a), topicBeside(a), a.kind].filter(Boolean).join(' · ')}>
+    <a className={`thread${active ? ' is-active' : ''}${fault ? ' is-fault' : ''}`} href={agentHref(a)} aria-current={active ? 'page' : undefined} title={[nameOf(a), topicBeside(a), a.kind, state].filter(Boolean).join(' · ')}>
       <AgentMark agent={a} label={state} size={38} />
       <span className="thread__main">
         <span className="thread__top">
@@ -845,16 +845,13 @@ function AgentRow({ agent: a, active, place, doing, control, closeError, onClose
           )}
           <AgentKind agent={a} />
         </span>
-        <span className="thread__doing">
-          <span className="thread__where">{a.project ? a.project.name : <Secret label="Folder">{place}</Secret>}</span>
-          {' · '}
-          {(fault || !doing || a.status !== 'working') && <span className={fault ? 'signal-text' : undefined}>{fault ? 'Needs you' : state}</span>}
-          {on && (
-            <>
-              {(fault || !doing || a.status !== 'working') && ' · '}
-              <Secret label={topicBeside(a) ? 'Topic' : 'Step'}>{on}</Secret>
-            </>
-          )}
+        {on && (
+          <span className="thread__doing">
+            <Secret label={topicBeside(a) ? 'Topic' : 'Step'}>{on}</Secret>
+          </span>
+        )}
+        <span className="thread__where">
+          {a.project ? a.project.name : <Secret label="Folder">{place}</Secret>}
           {queued > 0 && ` · ${queued} queued`}
         </span>
       </span>

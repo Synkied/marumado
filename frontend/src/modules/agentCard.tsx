@@ -157,7 +157,7 @@ export function AgentCard() {
                   <span className="acard__kind">{a.kind}</span>
                   <span className="acard__state">{state}</span>
                 </span>
-                {(topicBeside(a) || a.status === 'working') && <span className="acard__doing">{topicBeside(a) || 'working'}</span>}
+                {topicBeside(a) && <span className="acard__doing">{topicBeside(a)}</span>}
                 <span className="acard__where">{place}</span>
                 {next && (
                   <span className="acard__where">

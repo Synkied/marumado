@@ -1094,8 +1094,8 @@
   scrollbar-width: thin;
 }
 
-/* An agent in the list, as a conversation in a chat app, in two dense lines: its name and how long ago, then where
-   it works and what it is on. */
+/* An agent in the list, as a conversation in a chat app, in dense lines: its name and how long ago, its session's
+   name (two lines at most), then where it works. */
 .thread {
   flex: none;
   display: flex;
@@ -1187,15 +1187,23 @@
 }
 
 .thread__doing {
-  font-size: var(--text-sm);
-  color: var(--ink-2);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
+  line-height: 1.3;
+  color: var(--ink);
 }
 
 .thread__where {
-  color: var(--ink-3);
+  overflow: hidden;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* A quick close on each row of the list: shown on hover or focus (always on touch screens), two presses to end it. */

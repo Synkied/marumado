@@ -674,8 +674,8 @@ class AgentSourceTests(TestCase):
         ssh = herdr.Source(3, 'box', 'ssh', 'me@box')
         cmd, _ = herdr._command(ssh, ('pane', 'list'))
         self.assertEqual(cmd[:5], ['ssh', '-o', 'BatchMode=yes', '-o', f'ConnectTimeout={herdr.TIMEOUT - 1}'])
-        self.assertEqual(cmd[5], 'me@box')
-        self.assertTrue(cmd[6].endswith("pane list"))
+        self.assertEqual(cmd[-2], 'me@box')
+        self.assertTrue(cmd[-1].endswith("pane list"))
         with mock.patch.object(herdr, '_smolvm', return_value=(['smolvm', 'machine', 'exec', '--name', 'vm', '--'], None)) as smolvm:
             cmd, _ = herdr._command(herdr.Source(4, 'vm', 'smolvm', 'vm'), ('pane', 'list'), interactive=True)
         smolvm.assert_called_once_with('vm', True)
@@ -741,18 +741,18 @@ class HerdrSavedMachineTests(TestCase):
         src = herdr.Source(herdr._herdr_machine_id(box.id, 'm_8f2a'), 'gpu-vm', 'herdr', 'm_8f2a', parent=box.id,
                            ssh='me@gpu-vm', session='agents')
         cmd, _ = herdr._command(src, ('pane', 'list'))
-        self.assertEqual(cmd[5], 'me@box')
-        self.assertTrue(cmd[6].endswith('--machine m_8f2a pane list'))
+        self.assertEqual(cmd[-2], 'me@box')
+        self.assertTrue(cmd[-1].endswith('--machine m_8f2a pane list'))
         # Herdr doesn't forward a terminal stream: it runs on the machine, reached over SSH from the parent's place.
         cmd, _ = herdr._command(src, ('terminal', 'session', 'observe', 'w1:p1', '--cols', '80', '--rows', '24'))
-        self.assertEqual(cmd[5], 'me@box')
-        self.assertIn("ssh -o BatchMode=yes", cmd[6])
-        self.assertIn('me@gpu-vm', cmd[6])
-        self.assertIn('--session agents terminal session observe', cmd[6])
-        self.assertNotIn('--machine', cmd[6])
+        self.assertEqual(cmd[-2], 'me@box')
+        self.assertIn("ssh -o BatchMode=yes", cmd[-1])
+        self.assertIn('me@gpu-vm', cmd[-1])
+        self.assertIn('--session agents terminal session observe', cmd[-1])
+        self.assertNotIn('--machine', cmd[-1])
         self.assertTrue(any(herdr._elsewhere(src)))  # files are written there, not here
         cmd, _ = herdr._script_command(src, 'uname -n')
-        self.assertIn('me@gpu-vm', cmd[6])
+        self.assertIn('me@gpu-vm', cmd[-1])
         with self.assertRaisesMessage(RuntimeError, 'over SSH'):
             herdr._script_command(herdr.Source(src.id, 'x', 'herdr', 'm_1', parent=box.id), 'true')
 
