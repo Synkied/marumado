@@ -12,6 +12,7 @@ import { Icon } from '../components/Icon'
 import { Meter } from '../components/Meter'
 import { agentHref, agentKey, CHAT_KINDS, findWorkspace, nameOf, parseAgentRef, sourceLabel, sourceOf, sourceQuery, sourcesOf, STATE_WORDS, topicBeside, topicOf, useWorkspace, workspaceLabel } from '../lib/agents'
 import { api } from '../lib/api'
+import { KIND_MARKS } from '../lib/kindMarks'
 import { bytes, duration, rate } from '../lib/format'
 import { useHub } from '../lib/hub'
 import { useMachines } from '../lib/machines'
@@ -824,9 +825,30 @@ function Topic({ agent: a }: { agent: Agent }) {
   return topic ? <span className="agent-topic"> {topic}</span> : null
 }
 
-/** An agent in the side list, as a conversation in a chat app: its name, how long since its last step and what it is
-    (claude, codex…) at the row's end; then its session's name, on two lines if it needs them (its last step, when its
-    title doesn't say); then where it works. Its state is its pet's to show. The whole row opens it. */
+/** What an agent is (claude, codex…), as its mark on the corner of its pet, named on hover; a kind without a mark shows
+    its first letter. */
+function KindBadge({ kind }: { kind: string }) {
+  const mark = Object.hasOwn(KIND_MARKS, kind) ? KIND_MARKS[kind] : null
+  return (
+    <span className="thread__kind" title={capital(kind)}>
+      {mark ? (
+        <svg viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd" aria-hidden="true">
+          {mark.map((d) => (
+            <path key={d} d={d} />
+          ))}
+        </svg>
+      ) : (
+        <span aria-hidden="true">{kind.charAt(0)}</span>
+      )}
+      <span className="sr-only">{kind}</span>
+    </span>
+  )
+}
+
+/** An agent in the side list, as a conversation in a chat app. First who and where: its name, its project, and at the
+    row's end how long since its last step. Then what: its session's name, with the whole width (its last step, when its
+    title doesn't say). Its state is its pet's to show; what it is (claude, codex…) is the mark on its corner,
+    so its project has the room. The whole row opens it. */
 function AgentRow({ agent: a, active, place, doing, control, closeError, onClose }: { agent: Agent; active: boolean; place: string; doing?: Doing; control: boolean; closeError?: string; onClose: () => void }) {
   const queued = a.queued?.length ?? 0
   const fault = a.status === 'blocked'
@@ -834,26 +856,30 @@ function AgentRow({ agent: a, active, place, doing, control, closeError, onClose
   const on = topicBeside(a) || doing?.title
   const link = (
     <a className={`thread${active ? ' is-active' : ''}${fault ? ' is-fault' : ''}`} href={agentHref(a)} aria-current={active ? 'page' : undefined} title={[nameOf(a), topicBeside(a), a.kind, state].filter(Boolean).join(' · ')}>
-      <AgentMark agent={a} label={state} size={38} />
+      {a.kind === 'terminal' ? (
+        <AgentMark agent={a} label={state} size={38} />
+      ) : (
+        <span className="thread__who">
+          <AgentMark agent={a} label={state} size={38} />
+          <KindBadge kind={a.kind} />
+        </span>
+      )}
       <span className="thread__main">
         <span className="thread__top">
           <span className="thread__name">{nameOf(a)}</span>
+          <span className="thread__where">{a.project ? a.project.name : <Secret label="Folder">{place.replace(/\/+$/, '').split('/').pop() || place}</Secret>}</span>
           {doing && (
             <time className="thread__ago" dateTime={new Date(doing.t).toISOString()} title={`Last step at ${new Date(doing.t).toLocaleString()}`}>
               {lately(doing.t)}
             </time>
           )}
-          <AgentKind agent={a} />
         </span>
-        {on && (
+        {(on || queued > 0) && (
           <span className="thread__doing">
-            <Secret label={topicBeside(a) ? 'Topic' : 'Step'}>{on}</Secret>
+            {queued > 0 && <span className="thread__queued">{queued} queued{on && ' · '}</span>}
+            {on && <Secret label={topicBeside(a) ? 'Topic' : 'Step'}>{on}</Secret>}
           </span>
         )}
-        <span className="thread__where">
-          {a.project ? a.project.name : <Secret label="Folder">{place}</Secret>}
-          {queued > 0 && ` · ${queued} queued`}
-        </span>
       </span>
     </a>
   )
