@@ -8,6 +8,7 @@ import { usePoll } from '../lib/usePoll'
 import { SheetHead } from './sheetHead'
 import { DayRead } from './rhythmDay'
 import { ListeningView } from './rhythmListening'
+import { StatsView } from './rhythmStats'
 import { CATEGORY_WORDS, clock, hm, message, MIN, pct, span, TZ, type Settings } from './rhythmUtil'
 import './rhythm.css'
 
@@ -80,10 +81,11 @@ function useProjectNames(): Map<number, string> {
 
 // ---------------------------------------------------------------- the page
 
-type Tab = '' | 'weeks' | 'listening' | 'rules'
+type Tab = '' | 'weeks' | 'stats' | 'listening' | 'rules'
 const TABS: [Tab, string][] = [
   ['', 'Day'],
   ['weeks', 'Weeks'],
+  ['stats', 'Stats'],
   ['listening', 'Listening'],
   ['rules', 'Rules and settings'],
 ]
@@ -116,6 +118,7 @@ export function RhythmSheet({ sub }: { sub?: string }) {
           )}
           {tab === '' && <DayView settings={s} />}
           {tab === 'weeks' && <WeeksView />}
+          {tab === 'stats' && <StatsView />}
           {tab === 'listening' && <ListeningView settings={s} sub={rest ?? ''} onSaved={settings.refresh} />}
           {tab === 'rules' && <RulesView settings={s} onSaved={settings.refresh} />}
         </>

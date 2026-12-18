@@ -303,6 +303,45 @@ def _day_of(zone):
     return day
 
 
+def _priced(model: str, r: list) -> list:
+    """The row with its cost, when it was read before its model had a price."""
+    return r if r[6] or not usage.price(model) else [*r[:6], usage.cost([0, model, *r[1:6], False]) or 0.0]
+
+
+def _ledger(src, fresh: bool = False) -> tuple[dict, bool]:
+    """The source's ledger, read again unless it was FRESH seconds ago or less; and whether it is behind."""
+    seen = _seen.get(src.id)
+    if seen and not fresh and time.monotonic() - seen[0] < FRESH:
+        return seen[1], seen[2]
+    return collect(src)
+
+
+def by_hour() -> tuple[dict[str, list], list[str], list[str]]:
+    """{UTC hour ("2026-10-27T13"): [tokens of every kind, cost]} over this machine's own sources; the names of those
+    that couldn't be read; and those of the other machines, whose Marumado gives no hours."""
+    out: dict[str, list] = {}
+    trouble, others = [], []
+    for src in herdr.sources(True):
+        if src.kind == 'machine':
+            others.append(src.name)
+            continue
+        try:
+            ledger, _ = _ledger(src)
+        except Exception as exc:
+            log.debug('reading the usage of %s failed: %s', src.name, exc)
+            trouble.append(src.name)
+            continue
+        for part in ('files', 'gone'):
+            for rec in ledger.get(part, {}).values():
+                for hour, models in (rec.get('hours') or {}).items():
+                    into = out.setdefault(hour, [0, 0.0])
+                    for model, r in models.items():
+                        if r[0]:
+                            into[0] += sum(r[1:6])
+                            into[1] += _priced(model, r)[6]
+    return out, trouble, others
+
+
 def days(src, out: dict, names: dict[str, str], ledger: dict, day) -> None:
     """Add the ledger's hours to `out`, by (day, source, project, model): [calls, input, cache write 5m, 1h, read,
     output, cost]."""
@@ -312,9 +351,7 @@ def days(src, out: dict, names: dict[str, str], ledger: dict, day) -> None:
             d = day(hour)
             for model, r in models.items():
                 if r[0]:
-                    if not r[6] and usage.price(model):  # read before its model had a price: priced now
-                        r = [*r[:6], usage.cost([0, model, *r[1:6], False]) or 0.0]
-                    _add(out, (d, src.name, project), model, r)
+                    _add(out, (d, src.name, project), model, _priced(model, r))
     for rec in ledger.get('files', {}).values():
         put(rec.get('folder', ''), rec.get('hours') or {})
     for rec in ledger.get('gone', {}).values():
@@ -349,11 +386,7 @@ def report(include_machines: bool = True, tz: str = '', fresh: bool = False) -> 
                             size=sum(s.get('size', 0) for s in theirs),
                             runs=sorted((r for s in theirs for r in s.get('runs', [])), key=lambda r: -r['at'])[:RUNS])
             else:
-                seen = _seen.get(src.id)
-                if seen and not fresh and time.monotonic() - seen[0] < FRESH:
-                    ledger, behind = seen[1], seen[2]
-                else:
-                    ledger, behind = collect(src)
+                ledger, behind = _ledger(src, fresh)
                 info['behind'] = behind
                 info['stored'] = SHOWN.format(host=ledger.get('host') or '<machine>')
                 info.update(progress(src.id))

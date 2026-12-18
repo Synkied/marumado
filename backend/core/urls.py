@@ -33,6 +33,8 @@ urlpatterns = [
     path('rhythm/today', views.rhythm_today),
     path('rhythm/music', views.rhythm_music),
     path('rhythm/weeks', views.rhythm_weeks),
+    path('rhythm/stats', views.rhythm_stats_view),
+    path('rhythm/stats/usage', views.rhythm_stats_usage),
     path('rhythm/rules', views.rhythm_rules),
     path('rhythm/edits', views.rhythm_edits),
     path('rhythm/edits/<int:pk>', views.rhythm_edit),

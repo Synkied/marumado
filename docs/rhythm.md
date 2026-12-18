@@ -44,6 +44,10 @@ already holding Marumado's address and token) samples it every 10 s and posts on
 - `RhythmMinute`: minute (UTC), state, app, category, project (FK, nullable), call_app. One row per minute.
 - `RhythmHour`: after 30 days, minutes become hours: seconds per state, per app, per category, per project, per
   call app (JSON). Compacted once a day, so the weekly view and day bounds still work forever.
+- `RhythmDay`: a day's facts for the Stats tab (`core/rhythm_stats.py`), stored by the same compaction just before the
+  minutes go, since hours lose their order: changes of app, focus blocks and what ended them, agent minutes, waits. No
+  track or title; artists as in the hours, and forgotten with them. A day is the one of the time zone the browser last
+  had (Setting `rhythm_tz`). If storing fails, no minute is dropped.
 - **Rules** (Setting `rhythm_rules`, editable in the app): app class / title pattern → category (code, comms,
   meeting, browsing, games, other) and → project. Projects are also matched without rules: a terminal cwd or a title
   containing a project's folder path or name. Defaults ship for common apps (code, terminals, Discord, Firefox,
@@ -66,6 +70,8 @@ already holding Marumado's address and token) samples it every 10 s and posts on
   `GET /api/rhythm/today?tz=` (the top bar's dial: minutes at the PC today, per hour), `GET /api/rhythm/weeks?weeks=&tz=` (hour × day heatmap, day bounds), `GET/PUT /api/rhythm/rules`,
   `POST /api/rhythm/edits`, `DELETE /api/rhythm/edits/<id>`, `GET/PUT /api/rhythm/settings`, `GET /api/rhythm/music?days=&tz=` (what you listened to over a span: sources, artists,
   tracks, by day and hour, plays, what plays now), `DELETE /api/rhythm/music` (forget what you listened to).
+  `GET /api/rhythm/stats?days=&tz=` (the Stats tab; 0 for all kept) and `GET /api/rhythm/stats/usage?days=&tz=` (tokens and cost over
+  the same days, apart since it reads the usage ledgers).
 - **A day**: in the browser's time zone; activity after midnight belongs to the day before until the first gap of
   3 h or more (so a late night stays one day).
 
@@ -94,6 +100,15 @@ already holding Marumado's address and token) samples it every 10 s and posts on
   `…/listening/history`), with a find box and 30 rows at a time. Picking an artist shows their tracks. History is the
   plays (a track heard with no pause over 2 min), newest first, under a heading per day. The Day tab keeps its top 5
   tracks with a link here.
+- **Stats tab** (`#/m/rhythm/stats`, `modules/rhythmStats.tsx`), over 7 / 30 / 90 days, a year or all (remembered): agent hours
+  for each of yours; focus by hour of the day, what ended it, days in a row; changes of app and project, where you go next,
+  how soon you are back at work after a call or a chat; agents by day, what was spent while you were away, how long they
+  waited on you; focus with and without music; habits and records.
+  - Changes are seen by the minute (the app most in front), so short glances are missed. Counting them from the sensor's
+    10 s looks was left for later.
+  - Waits: tasks from their events, to the second. Every agent, from how many waited each minute, first come first served: an
+    estimate. A wait still open isn't counted.
+  - Tokens and cost go by the hour, split by how much of the hour you were there; only this Marumado's own sources.
 - **Timeline**: lanes (you, calls, listening, agents, edits) on one time axis, ticks at round times for the zoom.
   Day / 4 h / 1 h keys, − and +, Ctrl + scroll (a pinch) to zoom at the pointer, Shift + scroll or a sideways swipe
   to move, dragging the hour axis or the overview strip (shown once zoomed), and on the focused timeline ← → + − 0.

@@ -9,7 +9,7 @@ project and call (models.RhythmMinute).
 The owner corrects the record with edits (models.RhythmEdit: remove a span, add an activity, relabel a span), kept
 apart from what was sensed and applied whenever it is read, so deleting an edit brings back what was there.
 Minutes are kept for MINUTE_DAYS, then summed by hour (models.RhythmHour) with the edits over them applied: edits are
-only possible over the minutes still kept.
+only possible over the minutes still kept. What their order said is stored first, by day (core/rhythm_stats.py).
 
 While rhythm is on, the agents' states are recorded every minute too (models.RhythmAgents), for "agents vs you".
 
@@ -28,12 +28,13 @@ from datetime import date, datetime, timedelta, timezone
 from django.db import transaction
 
 from . import daily
-from .models import Project, RhythmAgents, RhythmEdit, RhythmHour, RhythmMinute, Setting
+from .models import Project, RhythmAgents, RhythmDay, RhythmEdit, RhythmHour, RhythmMinute, Setting
 
 log = logging.getLogger(__name__)
 
 KEY = 'rhythm'
 RULES_KEY = 'rhythm_rules'
+ZONE_KEY = 'rhythm_tz'
 MINUTE = timedelta(minutes=1)
 HOUR = timedelta(hours=1)
 GAP = timedelta(hours=3)  # a gap this long after midnight ends the day before
@@ -116,6 +117,17 @@ def save_settings(data: dict) -> dict:
             out[k] = v
     Setting.objects.update_or_create(key=KEY, defaults={'value': out})
     return out
+
+
+def time_zone() -> str:
+    """The time zone the owner's browser last had: what a day is when no browser asks."""
+    row = Setting.objects.filter(key=ZONE_KEY).first()
+    return row.value if row and isinstance(row.value, str) else ''
+
+
+def remember_zone(tz: str) -> None:
+    if tz and tz != time_zone() and str(daily._zone(tz)) == tz:
+        Setting.objects.update_or_create(key=ZONE_KEY, defaults={'value': tz})
 
 
 def rules() -> list[dict]:
@@ -858,8 +870,9 @@ def _sum_hour(rows: list[dict], agents: dict) -> dict:
 
 
 def compact(now: datetime | None = None) -> int:
-    """Sum the minutes older than MINUTE_DAYS by hour, edits applied; drop them, and the edits wholly before. Returns
-    how many hours were written."""
+    """Sum the minutes older than MINUTE_DAYS by hour, edits applied; drop them, and the edits wholly before. Their
+    days' facts are stored first: if that fails, nothing is dropped. Returns how many hours were written."""
+    from . import rhythm_stats
     now = now or datetime.now(timezone.utc)
     cutoff = _cutoff(now)
     with _lock:
@@ -868,6 +881,7 @@ def compact(now: datetime | None = None) -> int:
         firsts = [f for f in firsts if f is not None]
         if not firsts:
             return 0
+        rhythm_stats.keep(cutoff, now)
         written = 0
         chunk = min(firsts).replace(minute=0, second=0, microsecond=0)
         while chunk < cutoff:
@@ -896,14 +910,17 @@ def compact(now: datetime | None = None) -> int:
 
 
 def forget_music() -> int:
-    """Drop everything kept about what you listened to: the minutes' tracks, and the hours' sources and artists.
-    Returns how many minutes and hours held some."""
+    """Drop everything kept about what you listened to: the minutes' tracks, the hours' sources and artists,
+    and the days' facts. Returns how many minutes and hours held some."""
     with _lock, transaction.atomic():
         n = RhythmMinute.objects.exclude(music='', track='', artist='').update(music='', track='', artist='')
         for h in RhythmHour.objects.filter(data__has_any_keys=['music', 'artists']):
             h.data = {k: v for k, v in h.data.items() if k not in ('music', 'artists')}
             h.save(update_fields=['data'])
             n += 1
+        for d in RhythmDay.objects.exclude(data__music=None):
+            d.data = {**d.data, 'music': None}
+            d.save(update_fields=['data'])
     return n
 
 

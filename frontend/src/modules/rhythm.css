@@ -2760,3 +2760,154 @@ button.rh-ls__tile:focus-visible {
     padding: 0 var(--sp-6);
   }
 }
+
+/* ---------- Stats: parts on hairlines, each its figures, a drawing and a table ---------- */
+
+.rh-st {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-16);
+  justify-items: stretch;
+}
+
+.rh-st > .seg {
+  justify-self: start;
+}
+
+.rh-st__part {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--sp-10);
+  padding-top: var(--sp-12);
+  border-top: 1px solid var(--rule);
+}
+
+/* Values stand level across a row, however long their names. */
+.rh-st .rh-read__figs {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+}
+
+.rh-st__cols {
+  display: grid;
+  gap: var(--sp-3);
+  min-width: 0;
+  margin: 0;
+}
+
+.rh-st__cols figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-6);
+  font-size: var(--text-md);
+  color: var(--ink-2);
+}
+
+.rh-st__cols .rh-ls__strip {
+  margin: 0;
+  list-style: none;
+}
+
+.rh-st__cols .rh-ls__daycol {
+  cursor: default;
+}
+
+.rh-st__cols .rh-ls__daycol:hover i {
+  background: color-mix(in oklch, var(--c-rhythm) 70%, var(--ink));
+}
+
+.rh-st__cols .rh-ls__ticks span {
+  overflow: visible;
+}
+
+.rh-st__pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--sp-10) var(--sp-18);
+}
+
+.rh-st__table {
+  max-width: 56rem;
+  overflow-x: auto;
+}
+
+.rh-st__table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-md);
+}
+
+.rh-st__table caption {
+  padding-bottom: var(--sp-3);
+  text-align: left;
+  color: var(--ink-2);
+}
+
+.rh-st__table th,
+.rh-st__table td {
+  padding: var(--sp-4) var(--sp-5);
+  text-align: right;
+  font-weight: var(--weight-body);
+  white-space: nowrap;
+}
+
+.rh-st__table tbody td {
+  font-family: var(--f-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.rh-st__table tbody tr > * {
+  border-top: 1px solid var(--rule-soft);
+}
+
+.rh-st__table thead th {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.rh-st__table tr > :first-child {
+  padding-left: 0;
+  text-align: left;
+}
+
+.rh-st__table tr > :last-child {
+  padding-right: 0;
+}
+
+.rh-st__table .rh-st__name {
+  text-align: left;
+}
+
+.rh-st__table tbody .rh-st__name {
+  font-family: inherit;
+}
+
+.rh-st__table tbody th,
+.rh-st__name {
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rh-st__bar {
+  width: 40%;
+}
+
+.rh-st__bar .rh-ls__meter {
+  display: block;
+}
+
+.rh-st__fill {
+  background: var(--c-rhythm);
+}
+
+.rh-st .rh-edit__hint {
+  max-width: 72ch;
+  margin: 0;
+  font-size: var(--text-md);
+  color: var(--ink-2);
+}
+
+@media (max-width: 640px) {
+  .rh-st .rh-read__figs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

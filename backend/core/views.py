@@ -14,7 +14,7 @@ import re
 import httpx
 import psutil
 
-from . import auth, characters, checks, daily, discovery, drops, files, herdr, land, machines, monitor, opener, overview, places, plans, pulse, recap, reminders, rhythm, security, tasks, transcripts, watch, weather
+from . import auth, characters, checks, daily, discovery, drops, files, herdr, land, machines, monitor, opener, overview, places, plans, pulse, recap, reminders, rhythm, rhythm_stats, security, tasks, transcripts, watch, weather
 from .models import AgentSource, Machine, Pin, Plan, Project, Reminder, RhythmEdit, ScanRoot, Skill, Task, UptimeCheck
 from .serializers import AgentSourceSerializer, MachineSerializer, PlanSerializer, ProjectSerializer, SkillSerializer, TaskEventSerializer, TaskSerializer, UptimeCheckSerializer
 
@@ -853,6 +853,7 @@ def rhythm_music(request):
 @api_view(['GET'])
 def rhythm_today(request):
     """The top bar's dial: minutes at the PC so far today, per hour, in the time zone `?tz=` (core/rhythm.py)."""
+    rhythm.remember_zone(request.query_params.get('tz', ''))
     return Response(rhythm.today(request.query_params.get('tz', '')))
 
 
@@ -864,6 +865,29 @@ def rhythm_weeks(request):
     except ValueError:
         return Response({'detail': 'weeks is a number.'}, status=400)
     return Response(rhythm.weeks(n, request.query_params.get('tz', '')))
+
+
+def _stats(request, read):
+    try:
+        n = int(request.query_params.get('days', '30'))
+    except ValueError:
+        return Response({'detail': 'days is a number.'}, status=400)
+    tz = request.query_params.get('tz', '')
+    rhythm.remember_zone(tz)
+    return Response(read(n, tz))
+
+
+@api_view(['GET'])
+def rhythm_stats_view(request):
+    """What the order of your minutes says over the last `?days=` days (30 by default, 0 for all kept), in the time
+    zone `?tz=` (core/rhythm_stats.py)."""
+    return _stats(request, rhythm_stats.report)
+
+
+@api_view(['GET'])
+def rhythm_stats_usage(request):
+    """The agents' tokens and cost over the same days, against your time at the PC. Apart, as it reads the ledgers."""
+    return _stats(request, rhythm_stats.spending)
 
 
 @api_view(['GET', 'PUT'])

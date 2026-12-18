@@ -368,6 +368,17 @@ class RhythmHour(models.Model):
         ordering = ['t']
 
 
+class RhythmDay(models.Model):
+    """A day's facts for rhythm's Stats (core/rhythm_stats.py `facts`), stored just before its minutes are summed by
+    hour, which loses their order: changes of app, focus blocks, waits on the owner… No window title or track."""
+
+    day = models.DateField(unique=True)  # in the time zone the owner's browser last had
+    data = models.JSONField(default=dict)
+
+    class Meta:
+        ordering = ['day']
+
+
 class RhythmAgents(models.Model):
     """How many agents were working and waiting on the owner (needs you, or turn done) in a minute, to set against
     the owner's own minutes (agents vs you). Recorded while rhythm is on, summed into RhythmHour with the rest."""
