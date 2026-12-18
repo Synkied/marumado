@@ -2761,44 +2761,406 @@ button.rh-ls__tile:focus-visible {
   }
 }
 
-/* ---------- Stats: parts on hairlines, each its figures, a drawing and a table ---------- */
+/* ---------- Stats: the span's reading on a graphite face, then parts on hairlines, each a sentence, a few figures at
+   size and its own instrument ---------- */
 
 .rh-st {
+  --you: var(--c-rhythm);
+  --them: var(--c-agents);
+  /* The lead's face: graphite by day; at night a black window sunk below the panel, never the pale key. */
+  --face: var(--solid);
+  --on-face: var(--on-solid);
+  --on-face-2: var(--on-solid-2);
+  --face-rule: color-mix(in oklab, var(--on-solid) 18%, var(--solid));
+  --face-you: color-mix(in oklab, var(--c-rhythm) 45%, var(--on-solid));
+  --face-them: color-mix(in oklab, var(--c-agents) 45%, var(--on-solid));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--sp-16);
   justify-items: stretch;
 }
 
+:root[data-scheme='dark'] .rh-st {
+  --face: color-mix(in oklab, var(--ground) 55%, black);
+  --on-face: var(--ink);
+  --on-face-2: var(--ink-2);
+  --face-rule: var(--rule);
+  --face-you: var(--c-rhythm);
+  --face-them: var(--c-agents);
+}
+
 .rh-st > .seg {
   justify-self: start;
 }
 
+/* The lead: one huge numeral, the sentence it means, four figures under a hairline. */
+.rh-st__lead {
+  display: grid;
+  gap: var(--sp-16);
+  padding: clamp(var(--sp-12), 3vw, var(--sp-22)) clamp(var(--sp-10), 3vw, var(--sp-22)) clamp(var(--sp-10), 2.4vw, var(--sp-18));
+  border-radius: var(--radius-lg);
+  background: var(--face);
+  color: var(--on-face);
+}
+
+.rh-st__leadtop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--sp-10) 56px;
+}
+
+.rh-st__leadname {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-body);
+  color: var(--on-face-2);
+}
+
+.rh-st__huge {
+  margin: 0;
+  font-family: var(--f-mono);
+  font-size: clamp(88px, 11vw, 180px);
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+}
+
+.rh-st__x {
+  font-size: 0.5em;
+  color: var(--on-face-2);
+}
+
+.rh-st__leadsays {
+  flex: 1 1 20rem;
+  max-width: 34rem;
+  margin: 0 0 var(--sp-6);
+  font-size: var(--text-display-xs);
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  text-wrap: pretty;
+}
+
+.rh-st__lead .rh-st__you {
+  color: var(--face-you);
+}
+
+.rh-st__lead .rh-st__them {
+  color: var(--face-them);
+}
+
+.rh-st__lead .rh-st__big {
+  gap: 0;
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--face-rule);
+}
+
+.rh-st__lead .rh-st__big > div {
+  padding: var(--sp-10) var(--sp-10) 0;
+  border-left: 1px solid var(--face-rule);
+}
+
+.rh-st__lead .rh-st__big > div:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+
+.rh-st__lead .rh-st__big dt,
+.rh-st__lead .rh-st__note,
+.rh-st__lead .rh-st__unit {
+  color: var(--on-face-2);
+}
+
+/* A part: its name, then what its figures say in one sentence at display size. */
 .rh-st__part {
+  display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--sp-10);
-  padding-top: var(--sp-12);
+  gap: var(--sp-14);
+  padding-top: var(--sp-14);
   border-top: 1px solid var(--rule);
 }
 
-/* Values stand level across a row, however long their names. */
-.rh-st .rh-read__figs {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+.rh-st__head {
+  display: grid;
+  gap: var(--sp-3);
 }
 
+.rh-st__title {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: var(--weight-heavy);
+  color: var(--ink-2);
+}
+
+.rh-st__says {
+  max-width: 36ch;
+  margin: 0;
+  font-size: var(--text-display-sm);
+  line-height: 1.2;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+
+.rh-st__says .rh-num {
+  letter-spacing: -0.03em;
+}
+
+.rh-st__them {
+  color: var(--them);
+}
+
+.rh-st__sub {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-body);
+  color: var(--ink-2);
+}
+
+/* Figures at size: values stand level across a row, however long their names. */
+.rh-st__big {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--sp-12) var(--sp-14);
+  margin: 0;
+}
+
+.rh-st__big > div {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.rh-st__big dt {
+  font-size: var(--text-md);
+  color: var(--ink-2);
+}
+
+.rh-st__big dd {
+  margin: 0;
+}
+
+.rh-st__val {
+  font-family: var(--f-mono);
+  font-size: clamp(32px, 3.4vw, 48px);
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+
+.rh-st__big--small .rh-st__val {
+  font-size: clamp(26px, 2.4vw, 34px);
+}
+
+.rh-st__unit {
+  font-size: 0.5em;
+  font-family: var(--f-sans);
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+
+.rh-st__note {
+  font-size: var(--text-md);
+  color: var(--ink-2);
+}
+
+/* Focus: the dial beside its figures and what ended the blocks. */
+.rh-st__focus {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: clamp(var(--sp-16), 4vw, 64px);
+}
+
+.rh-st__focus > .rh-st__head {
+  grid-column: 1 / -1;
+}
+
+.rh-st__side {
+  display: grid;
+  gap: var(--sp-16);
+  min-width: 0;
+}
+
+.rh-st__groove {
+  height: 28px;
+}
+
+.rh-st__dial {
+  position: relative;
+  width: clamp(240px, 28vw, 360px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--disc);
+  box-shadow: var(--shadow-well);
+}
+
+.rh-st__dial svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.rh-st__dialring {
+  fill: none;
+  stroke: var(--grid-major);
+  stroke-dasharray: 1 4;
+}
+
+.rh-st__dialnum {
+  font-family: var(--f-mono);
+  font-size: 7px;
+  fill: var(--ink-2);
+  paint-order: stroke;
+  stroke: var(--disc);
+  stroke-width: 4px;
+}
+
+.rh-st__wedge {
+  fill: var(--you);
+}
+
+.rh-st__wedge--best {
+  fill: var(--solid);
+}
+
+.rh-st__wedge--empty {
+  fill: var(--track);
+}
+
+.rh-st__dialmid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.rh-st__dialval {
+  font-family: var(--f-mono);
+  font-size: clamp(22px, 2.4vw, 32px);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.rh-st__dialcap {
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+/* You and your agents on one baseline: you above, them below, the same scale and the same days. */
+.rh-st__base {
+  display: grid;
+  gap: var(--sp-4);
+  min-width: 0;
+  margin: 0;
+}
+
+.rh-st__base figcaption,
+.rh-st__cols figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-6);
+  font-size: var(--text-md);
+  color: var(--ink-2);
+}
+
+.rh-st__key {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--you);
+}
+
+.rh-st__key--them {
+  background: var(--them);
+}
+
+.rh-st__plot {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  height: clamp(200px, 22vw, 280px);
+  padding: var(--sp-4) var(--sp-3);
+  border-radius: var(--radius-lg);
+  background: var(--well);
+  box-shadow: var(--shadow-well);
+}
+
+.rh-st__half {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  column-gap: 3px;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rh-st__half[data-dense] {
+  column-gap: 1px;
+}
+
+.rh-st__half--up {
+  align-items: end;
+  border-bottom: 1.5px solid var(--ink);
+}
+
+.rh-st__half > li {
+  display: flex;
+  height: 100%;
+  min-width: 0;
+}
+
+.rh-st__half--up > li {
+  align-items: flex-end;
+  padding-bottom: 2px;
+}
+
+.rh-st__half--down > li {
+  align-items: flex-start;
+  padding-top: 2px;
+}
+
+.rh-st__half:not([data-dense]) > .rh-st__off {
+  background: color-mix(in oklch, var(--ink) 5%, transparent);
+}
+
+.rh-st__half i {
+  width: 100%;
+  background: var(--you);
+}
+
+.rh-st__half--up i {
+  border-radius: 2px 2px 1px 1px;
+}
+
+.rh-st__half--down i {
+  border-radius: 1px 1px 2px 2px;
+  background: var(--them);
+}
+
+.rh-st__base .rh-ls__ticks span,
+.rh-st__cols .rh-ls__ticks span {
+  overflow: visible;
+}
+
+.rh-st__base .rh-ls__ticks {
+  padding: 0 var(--sp-3);
+  column-gap: 3px;
+}
+
+/* Changes of app by hour: the Listening strip, not a key. */
 .rh-st__cols {
   display: grid;
   gap: var(--sp-3);
   min-width: 0;
   margin: 0;
-}
-
-.rh-st__cols figcaption {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--sp-6);
-  font-size: var(--text-md);
-  color: var(--ink-2);
 }
 
 .rh-st__cols .rh-ls__strip {
@@ -2814,16 +3176,75 @@ button.rh-ls__tile:focus-visible {
   background: color-mix(in oklch, var(--c-rhythm) 70%, var(--ink));
 }
 
-.rh-st__cols .rh-ls__ticks span {
-  overflow: visible;
-}
-
-.rh-st__pair {
+/* Records: numerals in wells, the day under each. */
+.rh-st__records {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
-  gap: var(--sp-10) var(--sp-18);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--sp-8);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
+.rh-st__records > li {
+  display: grid;
+  align-content: start;
+  gap: var(--sp-4);
+  padding: var(--sp-12) var(--sp-12) var(--sp-10);
+  border-radius: var(--radius-lg);
+  background: var(--well);
+  box-shadow: var(--shadow-well);
+}
+
+.rh-st__recval {
+  font-family: var(--f-mono);
+  font-size: clamp(34px, 3.2vw, 46px);
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+
+.rh-st__recname {
+  font-size: var(--text-xl);
+  font-weight: var(--weight-strong);
+}
+
+.rh-st__recwhen {
+  font-family: var(--f-mono);
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.rh-st__foot {
+  max-width: 72ch;
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+
+@media (max-width: 760px) {
+  .rh-st__focus {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: var(--sp-14);
+  }
+  .rh-st__dial {
+    justify-self: center;
+    width: min(100%, 300px);
+  }
+}
+
+@media (max-width: 640px) {
+  .rh-st__big {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rh-st__lead .rh-st__big > div:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
 .rh-st__table {
   max-width: 56rem;
   overflow-x: auto;
@@ -2897,17 +3318,4 @@ button.rh-ls__tile:focus-visible {
 
 .rh-st__fill {
   background: var(--c-rhythm);
-}
-
-.rh-st .rh-edit__hint {
-  max-width: 72ch;
-  margin: 0;
-  font-size: var(--text-md);
-  color: var(--ink-2);
-}
-
-@media (max-width: 640px) {
-  .rh-st .rh-read__figs {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
 }
